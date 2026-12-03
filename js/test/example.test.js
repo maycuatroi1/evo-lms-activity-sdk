@@ -90,7 +90,7 @@ test("build.mjs refuses http off localhost and a missing option", { skip: SKIP }
 
 test("build.mjs refuses an --out that would delete the project", { skip: SKIP }, () => {
   const project = dirname(BUILD);
-  for (const out of [project, dirname(project)]) {
+  for (const out of [project, dirname(project), "/"]) {
     const result = build(["--service-url", "https://quiz.example.com", "--parent-origin", "https://school.example.edu", "--out", out]);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /would delete the project|not a previous build/);

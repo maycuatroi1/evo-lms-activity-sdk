@@ -13,7 +13,7 @@
 
 import { deflateRawSync } from "node:zlib";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -141,7 +141,9 @@ const manifest = JSON.parse(readFileSync(join(HERE, "manifest.json"), "utf8"));
 if (existsSync(join(args.out, "manifest.json")) && !existsSync(join(args.out, "config.js"))) {
   fail(`--out ${args.out} holds manifest.json but is not a previous build: pick another directory`);
 }
-if (existsSync(join(args.out, "frontend")) || HERE.startsWith(args.out + sep) || HERE === args.out) {
+const fromOut = relative(args.out, HERE);
+const holdsProject = fromOut === "" || !(fromOut.startsWith("..") || isAbsolute(fromOut));
+if (existsSync(join(args.out, "frontend")) || holdsProject) {
   fail(`--out ${args.out} would delete the project: pick another directory`);
 }
 rmSync(args.out, { recursive: true, force: true });
