@@ -282,7 +282,8 @@ class Grade:
     def __post_init__(self) -> None:
         score = _decimal(self.score, "score")
         if score < 0:
-            raise ContractError("score_out_of_range", f"score must be >= 0, got {score}")
+            # ScoreIn.score is Field(ge=0): the LMS answers invalid_request, not score_out_of_range.
+            raise ContractError("invalid_request", f"score must be >= 0, got {score}")
         if score > SCORE_MAX:
             raise ContractError(
                 "invalid_request", f"score has more than {SCORE_MAX_DIGITS} digits: {score}"

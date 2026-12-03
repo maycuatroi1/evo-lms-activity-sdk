@@ -154,16 +154,17 @@ class AbstractActivity:
             raise ReadOnlyLaunchError(
                 f"launch {context.launch_session_id} is read only: the package version is revoked"
             )
+        # Checked before on_submit, so the service stores nothing the LMS will not score.
+        if context.activity.is_graded and not self.supports_score:
+            raise ContractError(
+                "type_not_scored",
+                f"{type(self).__qualname__} has supports_score = False but the activity is graded",
+            )
         result = self.on_submit(submission, context)
         if not isinstance(result, SubmitResult):
             raise HookResultError(type(self), "on_submit", "SubmitResult", result)
         if not (result.completed and context.activity.is_graded):
             return SubmitOutcome(result=result)
-        if not self.supports_score:
-            raise ContractError(
-                "type_not_scored",
-                f"{type(self).__qualname__} has supports_score = False but the activity is graded",
-            )
         grade = self.grade(submission, context)
         if not isinstance(grade, Grade):
             raise HookResultError(type(self), "grade", "Grade", grade)

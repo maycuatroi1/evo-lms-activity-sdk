@@ -94,15 +94,19 @@ def test_grade_not_required_without_score():
             return LaunchState()
 
         def on_submit(self, submission: Submission, context: ActivityContext) -> SubmitResult:
+            self.submitted += 1
             return SubmitResult(progress=100, completed=True)
 
     activity = Survey()
+    activity.submitted = 0
     outcome = activity.submit(make_submission(), make_context(activity={"is_graded": False}))
     assert outcome.grade is None
     # Graded by the LMS but no score support: the LMS would answer type_not_scored.
     with pytest.raises(ContractError) as caught:
         activity.submit(make_submission(), make_context())
     assert caught.value.code == "type_not_scored"
+    # Refused before on_submit: the service stored nothing for the refused submission.
+    assert activity.submitted == 1
 
 
 def test_on_teardown_is_optional():

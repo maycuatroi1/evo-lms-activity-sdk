@@ -56,7 +56,7 @@ def test_grade_accepts_contract_scores(score, expected):
 @pytest.mark.parametrize(
     "score, code",
     [
-        (-1, "score_out_of_range"),
+        (-1, "invalid_request"),
         ("8.125", "invalid_request"),
         ("100000", "invalid_request"),
         ("NaN", "invalid_request"),
