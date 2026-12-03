@@ -22,6 +22,14 @@ export const ERROR_CODES = Object.freeze({
   idempotency_conflict: 409,
   upstream_unavailable: 502,
   internal_error: 500,
+  // Package and credential admin of Company Console (step 41).
+  self_approve_forbidden: 403,
+  reason_required: 422,
+  version_not_submitted: 409,
+  credential_not_found: 404,
+  credential_revoked: 409,
+  tenant_not_bound: 409,
+  invalid_scope: 422,
 });
 
 // Codes the SDK raises in the browser without any answer from a server. They never travel in an

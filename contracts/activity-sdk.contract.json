@@ -5,7 +5,7 @@
   "consumers": ["evo-lms-activity-sdk", "evo-lms-angular", "evobright-system-management", "evo-lms-flutter"],
   "schema_module": "common/activity_sdk_contract.py",
   "runtime_status": "partial",
-  "runtime_note": "Đã chạy: POST /token, JWKS và /me (bước 13); launch_session_issue, launch_session_status và launch_session_verify (bước 15). Chưa có: activity_context, activity_progress, activity_score (bước 14) và webhook (bước 16). Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Bên gọi phải fail closed với mọi endpoint chưa chạy.",
+  "runtime_note": "Đã chạy: POST /token, JWKS và /me (bước 13); launch_session_issue, launch_session_status và launch_session_verify (bước 15); admin_api cho Company Console (bước 41): credential bị thu hồi trả 401 invalid_credential. Chưa có: activity_context, activity_progress, activity_score (bước 14) và webhook (bước 16). Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Bên gọi phải fail closed với mọi endpoint chưa chạy.",
   "api_prefix": "/api/activity-sdk/v1",
   "conventions": {
     "ids": "Mọi id là UUID dạng chuỗi chuẩn. learner.id / learner_id là UUID ẩn danh, ổn định theo cặp gói và học viên, không phải id người dùng LMS.",
@@ -32,7 +32,14 @@
     "score_out_of_range": 422,
     "idempotency_conflict": 409,
     "upstream_unavailable": 502,
-    "internal_error": 500
+    "internal_error": 500,
+    "self_approve_forbidden": 403,
+    "reason_required": 422,
+    "version_not_submitted": 409,
+    "credential_not_found": 404,
+    "credential_revoked": 409,
+    "tenant_not_bound": 409,
+    "invalid_scope": 422
   },
   "scopes": ["context:read", "progress:write", "score:write"],
   "type_key": {
@@ -267,6 +274,25 @@
       "runtime_step": 14
     }
   ],
+  "admin_api": {
+    "caller": "evobright-system-management (Company Console), trang activity-packages (bước 34) và activity-services (bước 35)",
+    "auth": "Service token của Console (InternalServiceJWTAuth: is_service, service_name evobright-system-management, deployment_id), như /api/internal/lms/provisioning. deployment_id của token khác deployment_id của yêu cầu -> 401 invalid_credential.",
+    "scope": "Mọi lời gọi mang university_id và deployment_id (GET: query; POST và PUT: body). Gói, phiên bản hay credential của University khác trả 404, không trả 403.",
+    "secret_rule": "Chỉ câu trả lời thành công của cấp và xoay credential chứa client_secret; không câu trả lời nào, kể cả detail của lỗi, chứa secret hay secret_hash.",
+    "runtime_step": 41,
+    "endpoints": [
+      { "id": "package_list", "method": "GET", "path": "/api/internal/lms/activity-packages", "response": "{packages: [summary]}", "error_codes": ["invalid_request", "invalid_credential"] },
+      { "id": "package_detail", "method": "GET", "path": "/api/internal/lms/activity-packages/{package_id}", "response": "summary + versions[] với machine_checks (BR002, luật 1 tới 8)", "error_codes": ["invalid_request", "invalid_credential", "activity_not_in_tenant"] },
+      { "id": "version_approve", "method": "POST", "path": "/api/internal/lms/activity-packages/{package_id}/versions/{version_id}/approve", "request": ["university_id", "deployment_id", "reviewer_email"], "response": "version", "error_codes": ["invalid_request", "invalid_credential", "activity_not_in_tenant", "version_not_submitted", "self_approve_forbidden"] },
+      { "id": "version_return", "method": "POST", "path": "/api/internal/lms/activity-packages/{package_id}/versions/{version_id}/return", "request": ["university_id", "deployment_id", "reviewer_email", "reason"], "response": "version (status draft, return_reason)", "error_codes": ["invalid_request", "invalid_credential", "activity_not_in_tenant", "version_not_submitted", "reason_required"] },
+      { "id": "package_enabled", "method": "PUT", "path": "/api/internal/lms/activity-packages/{package_id}/enabled", "request": ["university_id", "deployment_id", "enabled", "actor_email"], "response": "{enabled}", "semantics": "Bật: phiên bản Đã duyệt mới nhất thành Đang dùng, phiên bản Đang dùng trước đó thành Ngừng cấp mới. Tắt: giảng viên không tạo được hoạt động mới; hoạt động đã tạo giữ phiên bản đã ghim.", "error_codes": ["invalid_request", "invalid_credential", "activity_not_in_tenant", "version_not_submitted"] },
+      { "id": "package_usage", "method": "GET", "path": "/api/internal/lms/activity-packages/{package_id}/usage", "response": "{classes: [{course_class_id, code, name, package_version, activity_count}]}", "error_codes": ["invalid_request", "invalid_credential", "activity_not_in_tenant"] },
+      { "id": "credential_list", "method": "GET", "path": "/api/internal/lms/activity-service-credentials", "query": ["university_id", "deployment_id", "tenant_id"], "response": "{credentials: [credential]} kèm last_used_at", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound"] },
+      { "id": "credential_issue", "method": "POST", "path": "/api/internal/lms/activity-service-credentials", "request": ["university_id", "deployment_id", "tenant_id", "name", "scopes", "actor_email"], "response": "{credential, client_secret}", "status": "201", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "invalid_scope"] },
+      { "id": "credential_rotate", "method": "POST", "path": "/api/internal/lms/activity-service-credentials/{credential_id}/rotate", "request": ["university_id", "deployment_id", "tenant_id", "actor_email"], "response": "{credential, client_secret}", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "credential_not_found", "credential_revoked"] },
+      { "id": "credential_revoke", "method": "POST", "path": "/api/internal/lms/activity-service-credentials/{credential_id}/revoke", "request": ["university_id", "deployment_id", "tenant_id", "actor_email"], "response": "credential (status revoked)", "semantics": "Lặp lại trên credential đã thu hồi trả lại chính nó. Lời gọi kế tiếp của service bằng credential này hay token đã cấp trả 401 invalid_credential.", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "credential_not_found"] }
+    ]
+  },
   "webhook": {
     "schema": "WebhookEventOut",
     "method": "POST",
