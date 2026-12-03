@@ -53,7 +53,7 @@ checks that on upload: prefer a key with your school's prefix).
 
 ## 2. Write the activity class
 
-Open `activity.py`. The activity is a subclass of `AbstractActivity` with these hooks:
+Open `activity.py`; there is nothing to change for this quickstart. The activity is a subclass of `AbstractActivity` with these hooks:
 
 | Hook | Called | Returns |
 |---|---|---|
@@ -68,8 +68,10 @@ Open `activity.py`. The activity is a subclass of `AbstractActivity` with these 
 (stable per package and learner; it is not the LMS user id), `context.read_only` true when the
 learner may only look.
 
-The sample counts answers: the bundle sends `{"answered": 4, "correct": 3}`, `on_submit` turns it
-into progress, and `grade` scales `correct` to `max_score`. Two rules for your own code:
+The sample counts answers to 5 questions (the instructor can set another number): the bundle
+sends `{"answered": 5, "correct": 4}`, `on_submit` turns it into progress (100%) and completion,
+and `grade` scales `correct` to `max_score` (8.00 of 10). `grade` runs only once the submission
+completes the activity: with 3 of 5 answered, the learner gets progress 60% and no score yet. Two rules for your own code:
 
 - The same `submission_id` must give the same result: the browser resends a submission it is not
   sure arrived.
@@ -134,8 +136,15 @@ Leave it running.
 
 ## 5. Write and package the frontend
 
-In a new terminal (activate the venv again: `. ../.venv/bin/activate` from `demo/`), create
-`demo/frontend/index.html`:
+Open a second terminal, go to `demo/` and activate the venv again:
+
+```sh
+cd activity-dev/demo
+. ../.venv/bin/activate
+mkdir frontend
+```
+
+Create `frontend/index.html`:
 
 ```html
 <!doctype html>
@@ -152,7 +161,7 @@ In a new terminal (activate the venv again: `. ../.venv/bin/activate` from `demo
 </html>
 ```
 
-and `demo/frontend/app.js`:
+and `frontend/app.js`:
 
 ```js
 import { createActivitySdk } from "./vendor/activity-sdk/index.js";
@@ -192,27 +201,41 @@ node build.mjs --sdk ../evo-lms-activity-sdk/js/src \
   --service-url http://127.0.0.1:8000 --parent-origin http://127.0.0.1:9000
 ```
 
-`dist/` now holds the bundle. `--parent-origin` is the origin of the class page that may host
+It prints `Built demo 0.1.0 in .../demo/dist (11 files)`: `build.mjs` takes `frontend/` and
+`manifest.json` from its own directory and writes the bundle to `dist/`. `--parent-origin` is the origin of the class page that may host
 the bundle: the SDK ignores messages from any other origin. `--service-url` is where the bundle
 calls your service; http is allowed on `localhost` and `127.0.0.1` only. `build.mjs --zip FILE`
 also writes the bundle as a zip, `index.html` and `manifest.json` at its root.
 
 ## 6. Try it in the dev LMS
 
+In the second terminal (in `demo/`, venv active):
+
 ```sh
 python ../evo-lms-activity-sdk/examples/dev-lms/dev_lms.py --bundle dist
 ```
 
-It serves the LMS endpoints and a class page on `http://127.0.0.1:9000/`, and the bundle on
+It prints four lines, `dev-lms: LMS API ...`, `class page ...`, `bundle ...` and `credential ...`,
+and keeps running. It serves the LMS endpoints and a class page on `http://127.0.0.1:9000/`, and the bundle on
 `http://127.0.0.1:9001/`, a second origin as in the LMS. Open http://127.0.0.1:9000/ in a browser.
 The class page loads the bundle in a sandboxed iframe, mints a launch ticket and hands it over
-with `evo:init`; the bundle passes it to your service, which verifies it at the dev LMS. Fill in
-3 answered and 2 correct, press **Nộp bài**: the bundle shows the score, and the right panel shows
-the messages the bundle posted to the page and the progress and score your service wrote to the
-LMS. **Mở lại** starts a new launch, **Chỉ xem** launches read only, as an instructor would.
+with `evo:init`; the bundle passes it to your service, which verifies it at the dev LMS. The
+bundle shows "Bài có 5 câu.". Fill in 5 answered and 4 correct and press **Nộp bài**: the bundle
+shows `Tiến độ 100%, điểm 8.00`, and the right panel shows the messages the bundle posted to the
+page (`evo:hello`, `evo:ready`, `evo:progress`, `evo:complete`) and the progress and score your
+service wrote to the LMS. With fewer answers than questions you get progress and no score, as in
+step 2.
+
+**Mở lại (vé mới)** starts a new launch with a new ticket. To launch read only, as an instructor
+would, tick **Chỉ xem (giảng viên)** and press **Mở lại (vé mới)**: **Nộp bài** is then disabled.
+
+The browser console may warn that an iframe with both `allow-scripts` and `allow-same-origin` can
+escape its sandbox. The LMS uses the same sandbox, so the bundle can keep its draft in its own
+storage; it is safe because the bundle runs on another origin than the page.
 
 `--config FILE` passes the activity's config as an instructor would have saved it (a JSON file
-that matches `config_schema`), for example `{"questions": 3}`.
+that matches `config_schema`), for example `{"questions": 3}`. Scores are rounded down to 2
+decimals: 2 right of 3 gives 6.66.
 
 Everything is in memory: restarting the service loses its launch sessions (the bundle then gets
 `invalid_credential` and offers to reopen), and restarting the dev LMS loses everything.

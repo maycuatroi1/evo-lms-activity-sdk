@@ -13,8 +13,9 @@ python dev_lms.py --bundle path/to/dist [--port 9000] [--config config.json]
   process.
 - `http://127.0.0.1:9000/`: a class page that loads the bundle in a sandboxed iframe, mints a
   single-use launch ticket and hands it over with `evo:init`. It lists the messages the bundle
-  posts and the progress and scores your service wrote. **Mở lại** starts a new launch,
-  **Đổi sáng/tối** sends `evo:theme`, **Chỉ xem** launches read only.
+  posts and the progress and scores your service wrote. **Mở lại (vé mới)** starts a new launch,
+  **Đổi sáng/tối** sends `evo:theme`; tick **Chỉ xem (giảng viên)** before **Mở lại (vé mới)** to
+  launch read only.
 - `http://127.0.0.1:9001/`: the bundle directory, on a second origin as in the LMS.
 
 `--config` is a JSON file with the activity's configuration, as an instructor would have saved
