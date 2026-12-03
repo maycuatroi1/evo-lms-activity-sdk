@@ -15,7 +15,9 @@ The LMS keeps grades and progress. The wire format between the three parts is th
 | Python backend base | [`python/`](python/) | `evo-lms-activity-sdk` |
 | JS frontend library | [`js/`](js/) | `@evo-lms/activity-sdk` |
 
-**Status:** skeleton. Both packages install and test, but expose no API yet.
+**Status:** early. The Python package has `AbstractActivity`; the JS library has the frame
+handshake, launch, save and submit through the school's service, resize and theme
+([`js/PROTOCOL.md`](js/PROTOCOL.md)).
 
 ## Develop
 
