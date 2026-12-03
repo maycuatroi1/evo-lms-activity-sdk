@@ -30,6 +30,13 @@ export const ERROR_CODES = Object.freeze({
   credential_revoked: 409,
   tenant_not_bound: 409,
   invalid_scope: 422,
+  // Activity packages of a school, managed by its System Admin from the LMS (step 42).
+  permission_denied: 403,
+  upload_not_found: 404,
+  version_not_draft: 409,
+  review_pending: 409,
+  version_not_approved: 409,
+  no_previous_version: 409,
 });
 
 // Codes the SDK raises in the browser without any answer from a server. They never travel in an
