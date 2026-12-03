@@ -1,0 +1,276 @@
+{
+  "$comment": "Owner contract của seam activity-sdk-contract. Owner: evo-lms-django. Consumers: evo-lms-activity-sdk (thư viện Python và JS), evo-lms-angular (khung iframe, launch session), evobright-system-management (duyệt gói theo manifest), evo-lms-flutter (webview). Plan learning-activity-sdk bước 11 (khoá v1); credential và token bước 13, endpoint SDK bước 14, launch session bước 15, webhook bước 16. Khoá bằng common/tests/test_activity_sdk_contract.py; checker seam ở evo-lms-harness bước 12.",
+  "contract_version": "1.0",
+  "owner": "evo-lms-django",
+  "consumers": ["evo-lms-activity-sdk", "evo-lms-angular", "evobright-system-management", "evo-lms-flutter"],
+  "schema_module": "common/activity_sdk_contract.py",
+  "runtime_status": "not_live",
+  "runtime_note": "Chưa có route nào của contract này. Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Router đi vào common/activity_sdk_api.py ở bước 14, launch session ở bước 15. Bên gọi phải fail closed cho tới khi runtime_status là live.",
+  "api_prefix": "/api/activity-sdk/v1",
+  "conventions": {
+    "ids": "Mọi id là UUID dạng chuỗi chuẩn. learner.id / learner_id là UUID ẩn danh, ổn định theo cặp gói và học viên, không phải id người dùng LMS.",
+    "extra_fields": "Request extra=forbid: trường lạ bị từ chối (invalid_request), không âm thầm bỏ qua.",
+    "errors": "Mọi lỗi trả body ActivitySdkErrorOut {code, detail, errors?}; bên gọi phân nhánh theo code. Mọi trường hợp làm lộ sự tồn tại của dữ liệu tenant khác trả 404, không trả 403.",
+    "versioning": "Thêm trường không bắt buộc vào response là tương thích, giữ v1. Bỏ trường, đổi kiểu, đổi ngữ nghĩa, thêm trường bắt buộc vào request là phá vỡ: lên /v2 và chạy song song tối thiểu một học kỳ. Mọi thay đổi cập nhật file này trong cùng commit."
+  },
+  "error_codes": {
+    "invalid_request": 400,
+    "invalid_manifest": 422,
+    "type_key_invalid": 422,
+    "type_key_reserved": 422,
+    "invalid_credential": 401,
+    "service_suspended": 403,
+    "scope_forbidden": 403,
+    "launch_token_not_found": 404,
+    "launch_token_expired": 410,
+    "launch_token_consumed": 409,
+    "activity_not_in_tenant": 404,
+    "learner_not_in_session": 404,
+    "package_version_revoked": 409,
+    "type_not_scored": 422,
+    "score_out_of_range": 422,
+    "idempotency_conflict": 409,
+    "upstream_unavailable": 502,
+    "internal_error": 500
+  },
+  "scopes": ["context:read", "progress:write", "score:write"],
+  "type_key": {
+    "max_length": 20,
+    "pattern": "^[a-z][a-z0-9_]*$",
+    "reserved": "Khoá của mọi loại sẵn có trong elearning.registry.activity_registry (đọc lúc kiểm, không chép danh sách) -> type_key_reserved.",
+    "why_20": "Loại mở rộng được ghi vào cột activity_type, đang max_length=20 trên CoreActivityFieldsMixin (mọi bảng hoạt động, kể cả Activity hợp nhất), ActivityCourseClassLog và LearnerReminderLog trên deploy/test. Cột type_key của Activity hợp nhất là 64 nhưng các cột kia chưa nới, nên v1 giới hạn 20 để gói không lưu được lúc duyệt rồi hỏng lúc tạo hoạt động. Nới giới hạn chỉ khi mọi cột đó đã rộng hơn."
+  },
+  "manifest": {
+    "schema": "ActivityManifest",
+    "file": "manifest.json ở gốc bundle",
+    "required": [
+      "contract_version",
+      "type_key",
+      "version",
+      "label_vi",
+      "label_en",
+      "config_schema",
+      "payload_schema",
+      "supports_progress",
+      "supports_score",
+      "service_base_url"
+    ],
+    "optional": ["max_score", "webhook_url", "frontend_entry", "frontend_remote_url"],
+    "forbidden": ["owner_university_id", "university_id", "client_secret", "private_key", "webhook_secret"],
+    "constraints": {
+      "contract_version": "Chuỗi \"1\": major của contract gói được build theo.",
+      "type_key": "Xem mục type_key.",
+      "version": "Semver ^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?$. Phải lớn hơn mọi phiên bản đã có của gói (kiểm lúc lưu, bước 34).",
+      "label_vi": "Bắt buộc, 1 tới 255 ký tự sau khi bỏ khoảng trắng; tiếng Việt đủ dấu (người duyệt kiểm).",
+      "label_en": "Bắt buộc, 1 tới 255 ký tự sau khi bỏ khoảng trắng.",
+      "config_schema": "JSON Schema (Draft 2020-12) hợp lệ cho form cấu hình của giảng viên.",
+      "payload_schema": "JSON Schema (Draft 2020-12) hợp lệ ràng buộc payload của hoạt động.",
+      "supports_score": "true thì max_score bắt buộc; false thì không khai max_score và LMS từ chối ghi điểm (type_not_scored).",
+      "max_score": "Số dương, tối đa 7 chữ số, 2 chữ số thập phân.",
+      "service_base_url": "HTTPS đầy đủ, không có user:password@ (mọi trường URL của manifest cùng luật này). Phân giải được (kiểm lúc lưu).",
+      "webhook_url": "HTTPS đầy đủ nếu có; vắng thì LMS không gửi webhook.",
+      "frontend_entry": "Đường dẫn POSIX tương đối tới tệp vào trong bundle, mặc định index.html, tối đa 255 ký tự: không có scheme (không chứa :), không bắt đầu bằng /, không chứa \\, không có đoạn .. hay đoạn rỗng.",
+      "frontend_remote_url": "HTTPS đầy đủ khi trường tự host bundle thay vì tải lên.",
+      "extra_fields": "extra=forbid: trường lạ, kể cả credential hay tenant, làm manifest bị từ chối."
+    },
+    "error_codes": ["invalid_manifest", "type_key_invalid", "type_key_reserved"]
+  },
+  "launch_token": {
+    "ttl_seconds": 600,
+    "single_use": true,
+    "storage": "LMS chỉ lưu băm của vé; vé gốc trả về trình duyệt đúng một lần.",
+    "transport": "Trang lớp học gửi vé vào iframe qua postMessage evo:init với targetOrigin ghim cứng; gói chuyển vé cho service của trường; service đổi vé bằng verify.",
+    "statuses": ["issued", "consumed", "expired"],
+    "consumed_signal": "Trang lớp học biết vé đã được tiêu bằng cách gọi launch_session_status mỗi 2 giây cho tới khi status rời issued hoặc quá expires_at; thông điệp đầu tiên của gói sau evo:init cũng coi là sẵn sàng (UC CCACT-434 BR003). Không có vòng lặp nào quá expires_at.",
+    "poll_interval_seconds": 2
+  },
+  "endpoints": [
+    {
+      "id": "launch_session_issue",
+      "part": "launch_token",
+      "caller": "evo-lms-angular, evo-lms-flutter (người học đã đăng nhập)",
+      "method": "POST",
+      "path": "/api/activities/{activity_id}/launch-sessions",
+      "auth": "Phiên đăng nhập LMS của học viên. Kiểm học viên ghi danh lớp của hoạt động và cùng tenant với gói.",
+      "request": { "required": [], "optional": [], "forbidden": [] },
+      "response": {
+        "schema": "LaunchSessionIssueOut",
+        "status": "201",
+        "fields": ["launch_session_id", "activity_id", "launch_token", "expires_at", "frontend_url", "read_only"]
+      },
+      "error_codes": ["activity_not_in_tenant", "package_version_revoked", "upstream_unavailable", "internal_error"],
+      "runtime_step": 15
+    },
+    {
+      "id": "launch_session_status",
+      "part": "launch_token",
+      "caller": "evo-lms-angular, evo-lms-flutter",
+      "method": "GET",
+      "path": "/api/activities/{activity_id}/launch-sessions/{launch_session_id}",
+      "auth": "Phiên đăng nhập của chính học viên đã xin vé; phiên của người khác -> 404 launch_token_not_found.",
+      "request": { "required": [], "optional": [], "forbidden": [] },
+      "response": {
+        "schema": "LaunchSessionStatusOut",
+        "status": "200",
+        "fields": ["launch_session_id", "status", "expires_at", "consumed_at"]
+      },
+      "error_codes": ["launch_token_not_found", "activity_not_in_tenant"],
+      "runtime_step": 15
+    },
+    {
+      "id": "launch_session_verify",
+      "part": "launch_token",
+      "caller": "service của trường",
+      "method": "POST",
+      "path": "/api/activity-sdk/v1/launch-sessions/verify",
+      "auth": "Access token SDK (bước 13), scope context:read. Vé của tenant khác -> 404 launch_token_not_found.",
+      "request": {
+        "schema": "LaunchTokenVerifyIn",
+        "required": ["launch_token"],
+        "optional": [],
+        "forbidden": ["university_id", "learner_id", "activity_id"]
+      },
+      "response": {
+        "schema": "ActivityContextOut",
+        "status": "200",
+        "fields": ["launch_session_id", "read_only", "activity", "learner", "course_class", "attempt"]
+      },
+      "semantics": "Lần đầu: đặt consumed_at, gửi webhook attempt.started, trả ngữ cảnh. Lần sau: launch_token_consumed. Quá hạn: launch_token_expired.",
+      "error_codes": [
+        "invalid_request",
+        "invalid_credential",
+        "service_suspended",
+        "scope_forbidden",
+        "launch_token_not_found",
+        "launch_token_expired",
+        "launch_token_consumed"
+      ],
+      "runtime_step": 15
+    },
+    {
+      "id": "activity_context",
+      "part": "service_api",
+      "caller": "service của trường",
+      "method": "GET",
+      "path": "/api/activity-sdk/v1/activities/{activity_id}/context",
+      "query": { "launch_session_id": "UUID, bắt buộc: chỉ đọc ngữ cảnh của phiên đã verify" },
+      "auth": "Access token SDK, scope context:read.",
+      "request": { "required": [], "optional": [], "forbidden": [] },
+      "response": {
+        "schema": "ActivityContextOut",
+        "status": "200",
+        "fields": ["launch_session_id", "read_only", "activity", "learner", "course_class", "attempt"],
+        "nested": {
+          "activity": ["id", "type_key", "package_version", "title", "config", "is_graded", "max_score"],
+          "learner": ["id", "display_name"],
+          "course_class": ["id", "code"],
+          "attempt": ["index", "remaining", "deadline_at"]
+        }
+      },
+      "error_codes": [
+        "invalid_credential",
+        "service_suspended",
+        "scope_forbidden",
+        "activity_not_in_tenant",
+        "learner_not_in_session"
+      ],
+      "runtime_step": 14
+    },
+    {
+      "id": "activity_progress",
+      "part": "service_api",
+      "caller": "service của trường",
+      "method": "PUT",
+      "path": "/api/activity-sdk/v1/activities/{activity_id}/progress",
+      "auth": "Access token SDK, scope progress:write.",
+      "request": {
+        "schema": "ProgressIn",
+        "required": ["launch_session_id", "learner_id", "progress"],
+        "optional": ["completed"],
+        "forbidden": ["university_id", "user_id", "course_class_id"],
+        "constraints": { "progress": "số nguyên 0 tới 100", "completed": "bool, mặc định false" }
+      },
+      "response": {
+        "schema": "ProgressOut",
+        "status": "200",
+        "fields": ["activity_id", "learner_id", "progress", "completed", "recorded_at"]
+      },
+      "semantics": "Ghi ActivityLearningLog qua đường hiện có. Chỉ cho học viên của phiên đã verify thuộc đúng hoạt động.",
+      "error_codes": [
+        "invalid_request",
+        "invalid_credential",
+        "service_suspended",
+        "scope_forbidden",
+        "activity_not_in_tenant",
+        "learner_not_in_session",
+        "package_version_revoked"
+      ],
+      "runtime_step": 14
+    },
+    {
+      "id": "activity_score",
+      "part": "service_api",
+      "caller": "service của trường",
+      "method": "PUT",
+      "path": "/api/activity-sdk/v1/activities/{activity_id}/score",
+      "auth": "Access token SDK, scope score:write.",
+      "request": {
+        "schema": "ScoreIn",
+        "required": ["launch_session_id", "learner_id", "submission_id", "score"],
+        "optional": ["feedback"],
+        "forbidden": ["university_id", "user_id", "max_score"],
+        "constraints": {
+          "score": "Decimal >= 0, tối đa 7 chữ số, 2 chữ số thập phân; lớn hơn max_score của hoạt động -> score_out_of_range",
+          "submission_id": "UUID do service của trường chọn; gửi lại cùng payload trả kết quả đầu (replayed=true), khác payload -> idempotency_conflict",
+          "feedback": "tối đa 5000 ký tự"
+        }
+      },
+      "response": {
+        "schema": "ScoreOut",
+        "status": "200",
+        "fields": ["activity_id", "learner_id", "submission_id", "score", "max_score", "recorded_at", "replayed"]
+      },
+      "semantics": "Ghi ActivityScore qua đường ghi điểm hiện có. LMS kiểm, không tin: supports_score=false -> type_not_scored.",
+      "error_codes": [
+        "invalid_request",
+        "invalid_credential",
+        "service_suspended",
+        "scope_forbidden",
+        "activity_not_in_tenant",
+        "learner_not_in_session",
+        "package_version_revoked",
+        "type_not_scored",
+        "score_out_of_range",
+        "idempotency_conflict"
+      ],
+      "runtime_step": 14
+    }
+  ],
+  "webhook": {
+    "schema": "WebhookEventOut",
+    "method": "POST",
+    "target": "manifest.webhook_url",
+    "signature_header": "X-Evo-Signature",
+    "signature_format": "t=<unix>,v1=<hex>",
+    "signature": "HMAC-SHA256 trên chuỗi \"<t>.<raw body>\" bằng secret riêng của gói; bên nhận từ chối khi |now - t| > replay_window_seconds.",
+    "replay_window_seconds": 300,
+    "max_attempts": 5,
+    "retry": "Giãn cách luỹ tiến; hết số lần thì ghi nhật ký lỗi và dừng. Bên nhận hỏng không chặn giao dịch phía LMS.",
+    "event_types": [
+      "activity.created",
+      "activity.updated",
+      "activity.deleted",
+      "attempt.started",
+      "enrollment.changed",
+      "course_class.closed"
+    ],
+    "fields": {
+      "required": ["event_id", "event_type", "occurred_at", "type_key", "package_version"],
+      "optional": ["activity_id", "course_class_id", "learner_id", "launch_session_id"]
+    },
+    "note": "Payload chỉ mang định danh và loại sự kiện; service gọi ngược activity_context khi cần chi tiết.",
+    "runtime_step": 16
+  },
+  "design_deviations": "So với evo-lms-docs internal/design/learning-activity-sdk/04: mã invalid_assertion thành invalid_credential (trung tính giữa client_secret của plan bước 13 và private_key_jwt của tài liệu 05); activity.type trong ngữ cảnh thành activity.type_key, cùng tên với manifest và registry; thêm package_version, launch_session_id, read_only vào ngữ cảnh.",
+  "not_in_v1": "Token exchange (POST /token), /me và state blob thuộc bước 13 trở đi; thêm vào v1 theo hướng cộng thêm, không đổi phần đã khoá."
+}

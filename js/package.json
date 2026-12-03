@@ -1,0 +1,21 @@
+{
+  "name": "@evo-lms/activity-sdk",
+  "version": "0.0.0",
+  "description": "Frontend library for EVO LMS learning activities running in a sandboxed iframe (skeleton).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": "./src/index.js",
+  "files": ["src"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maycuatroi1/evo-lms-activity-sdk.git",
+    "directory": "js"
+  }
+}
