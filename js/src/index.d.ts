@@ -9,7 +9,9 @@ export type ContractErrorCode =
   | "invalid_credential" | "service_suspended" | "scope_forbidden" | "launch_token_not_found"
   | "launch_token_expired" | "launch_token_consumed" | "activity_not_in_tenant"
   | "learner_not_in_session" | "package_version_revoked" | "activity_locked" | "type_not_scored"
-  | "score_out_of_range" | "idempotency_conflict" | "upstream_unavailable" | "internal_error";
+  | "score_out_of_range" | "idempotency_conflict" | "upstream_unavailable" | "internal_error"
+  | "self_approve_forbidden" | "reason_required" | "version_not_submitted" | "credential_not_found"
+  | "credential_revoked" | "tenant_not_bound" | "invalid_scope";
 export type LocalErrorCode = "not_embedded" | "init_timeout" | "read_only" | "destroyed" | "invalid_option";
 
 export declare const ERROR_CODES: Readonly<Record<ContractErrorCode, number>>;
