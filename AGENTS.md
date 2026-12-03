@@ -25,5 +25,5 @@ differ. `CONTRACT_VERSION` in both packages names the contract version they targ
 
 ## CI
 
-`.github/workflows/ci.yml` runs both on GitHub-hosted runners. Do not set the `CI_RUNNER` repo
-variable: the cluster's self-hosted runners are for private repos only.
+`.github/workflows/ci.yml` runs both on GitHub-hosted runners only. Do not set the `CI_RUNNER`
+repo variable.
