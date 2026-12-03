@@ -240,6 +240,8 @@ class DevLms:
         }
 
     def _session(self, sid: Any) -> None:
+        if not isinstance(sid, str):
+            raise Refusal("invalid_request", "launch_session_id must be a string")
         with self.lock:
             known = sid in self.sessions
         if not known:
@@ -260,7 +262,7 @@ class DevLms:
             score = Decimal(str(data["score"]))
         except InvalidOperation:
             raise Refusal("invalid_request", "score must be a decimal") from None
-        if score < 0 or score != score.quantize(Decimal("0.01")):
+        if not score.is_finite() or score < 0 or score != score.quantize(Decimal("0.01")):
             raise Refusal("invalid_request", "score must be >= 0 with at most 2 decimal places")
         max_score = Decimal(str(self.manifest.get("max_score")))
         if score > max_score:

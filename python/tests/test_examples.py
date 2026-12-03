@@ -161,3 +161,27 @@ def test_dev_lms_refuses_a_wrong_credential(dev):
     with pytest.raises(LmsApiError) as raised:
         client.verify_launch_data(dev.launch()["launch_token"])
     assert raised.value.code == "invalid_credential"
+
+
+@pytest.mark.parametrize(
+    ("path", "fields"),
+    [
+        ("progress", {"launch_session_id": ["x"], "progress": 10}),
+        ("score", {"score": "NaN"}),
+        ("score", {"score": "Infinity"}),
+    ],
+)
+def test_dev_lms_answers_a_malformed_write_with_invalid_request(dev, dev_lms_module, path, fields):
+    client = LmsClient(dev.url, dev_lms_module.DEV_CLIENT_ID, dev_lms_module.DEV_CLIENT_SECRET, max_retries=0)
+    context = client.verify_launch_data(dev.launch()["launch_token"])
+    body = {
+        "launch_session_id": context["launch_session_id"],
+        "learner_id": dev.learner_id,
+        "submission_id": str(uuid.uuid4()),
+        **fields,
+    }
+    if path == "progress":
+        del body["submission_id"]
+    headers = {"authorization": f"Bearer {client._access_token()}"}
+    status, data = dev.api("PUT", f"/api/activity-sdk/v1/activities/{dev.activity_id}/{path}", headers, json.dumps(body).encode())
+    assert (status, data["code"]) == (400, "invalid_request")

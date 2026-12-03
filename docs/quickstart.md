@@ -250,6 +250,7 @@ The project's `Dockerfile` runs `evo-activity serve` as a non-root user on port 
 check on `/healthz`:
 
 ```sh
+cp .env.example .env   # then fill in the values; .env stays out of git and the image
 docker build -t demo-activity .
 docker run --env-file .env -p 8000:8000 demo-activity
 ```
@@ -291,10 +292,10 @@ activity packages** (`/activity-packages`, title "Gói hoạt động mở rộn
 school, then the package with its manifest and the result of the manifest checks; **Duyệt**
 approves, **Trả lại** returns it to the school with a reason (*Lý do trả lại*), and
 **Bật cho trường** / **Tạm tắt gói** turns the type on or off for the school. A version moves
-*Nháp*, *Chờ duyệt*, *Đã duyệt*, *Đang dùng*; EVO can revoke it (*Thu hồi*), which makes every
-running launch read only (`package_version_revoked`). *Not available yet:* the page exists (plan
-step 34), but it reads the packages from LMS endpoints that come with plan step 41, so it lists
-nothing for now.
+*Nháp*, *Chờ duyệt*, *Đã duyệt*, *Đang dùng*. A revoked version (*Thu hồi*) makes every running
+launch read only (`package_version_revoked`). *Not available yet:* the page exists (plan step 34),
+but it reads the packages from LMS endpoints that come with plan step 41, so it lists nothing for
+now; the page shows the *Thu hồi* status but has no action to revoke a version.
 
 ## 9. Add the activity to a class
 

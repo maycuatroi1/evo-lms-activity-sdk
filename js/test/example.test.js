@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
@@ -86,4 +86,15 @@ test("build.mjs refuses http off localhost and a missing option", { skip: SKIP }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("build.mjs refuses an --out that would delete the project", { skip: SKIP }, () => {
+  const project = dirname(BUILD);
+  for (const out of [project, dirname(project)]) {
+    const result = build(["--service-url", "https://quiz.example.com", "--parent-origin", "https://school.example.edu", "--out", out]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /would delete the project|not a previous build/);
+  }
+  assert.ok(existsSync(join(project, "manifest.json")));
+  assert.ok(existsSync(join(project, "frontend", "index.html")));
 });

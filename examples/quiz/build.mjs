@@ -137,6 +137,13 @@ if (!existsSync(join(args.sdk, "index.js"))) {
 }
 const manifest = JSON.parse(readFileSync(join(HERE, "manifest.json"), "utf8"));
 
+// --out is emptied first: refuse a directory that holds the project itself.
+if (existsSync(join(args.out, "manifest.json")) && !existsSync(join(args.out, "config.js"))) {
+  fail(`--out ${args.out} holds manifest.json but is not a previous build: pick another directory`);
+}
+if (existsSync(join(args.out, "frontend")) || HERE.startsWith(args.out + sep) || HERE === args.out) {
+  fail(`--out ${args.out} would delete the project: pick another directory`);
+}
 rmSync(args.out, { recursive: true, force: true });
 mkdirSync(args.out, { recursive: true });
 cpSync(join(HERE, "frontend"), args.out, { recursive: true });
