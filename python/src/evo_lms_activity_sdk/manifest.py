@@ -184,7 +184,7 @@ def check_activity_matches(manifest: Mapping[str, Any], activity: AbstractActivi
     if _without_dialect(manifest.get("config_schema")) != _without_dialect(schema):
         problems.append(
             f"config_schema differs from {cls}.config_schema(); "
-            "run `evo-activity manifest` to print the one the class returns"
+            "run `evo-activity config-schema` to print the one the class returns"
         )
     if problems:
         raise ManifestError("invalid_manifest", problems)

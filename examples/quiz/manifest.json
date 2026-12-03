@@ -1,0 +1,82 @@
+{
+  "contract_version": "1",
+  "type_key": "school_quiz",
+  "version": "0.1.0",
+  "label_vi": "Trắc nghiệm của trường",
+  "label_en": "School quiz",
+  "config_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "questions": {
+        "type": "array",
+        "title": "Câu hỏi",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "title": "Câu hỏi",
+              "minLength": 1
+            },
+            "choices": {
+              "type": "array",
+              "title": "Lựa chọn",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 2,
+              "maxItems": 6
+            },
+            "answer": {
+              "type": "integer",
+              "title": "Đáp án đúng (từ 0)",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "prompt",
+            "choices",
+            "answer"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "show_feedback": {
+        "type": "boolean",
+        "title": "Cho học viên xem số câu đúng",
+        "default": true
+      }
+    },
+    "additionalProperties": false
+  },
+  "payload_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "answers": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "required": [
+      "answers"
+    ],
+    "additionalProperties": false
+  },
+  "supports_progress": true,
+  "supports_score": true,
+  "max_score": 10,
+  "service_base_url": "https://quiz.activity.example.com",
+  "frontend_entry": "index.html"
+}
