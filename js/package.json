@@ -1,12 +1,21 @@
 {
   "name": "@evo-lms/activity-sdk",
-  "version": "0.0.0",
-  "description": "Frontend library for EVO LMS learning activities running in a sandboxed iframe (skeleton).",
+  "version": "0.1.0",
+  "description": "Frontend library for EVO LMS learning activities running in a sandboxed iframe.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "src/index.js",
-  "exports": "./src/index.js",
-  "files": ["src"],
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "PROTOCOL.md"
+  ],
   "engines": {
     "node": ">=20"
   },
