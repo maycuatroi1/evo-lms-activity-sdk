@@ -150,8 +150,10 @@ serves the routes of [`js/PROTOCOL.md`](../js/PROTOCOL.md):
 
 Errors answer `{code, detail, errors}` with a contract code: the LMS's own code is passed on
 (`launch_token_consumed`, `package_version_revoked`, ...), an unknown or expired session answers
-`invalid_credential`, a resent `submission_id` gets its first answer, and a different body under
-the same id answers `idempotency_conflict`. After `package_version_revoked` or `service_suspended`
+`invalid_credential`, a resent `submission_id` of the same learner and activity gets its first
+answer, also from a later launch, for as long as a session lasts, and a different body under the
+same id answers `idempotency_conflict`. A bad `Content-Length` answers 400, and a connection
+silent for 30 seconds is dropped. After `package_version_revoked` or `service_suspended`
 the session accepts no more writes. `PUT /state` keeps the state in the service; progress that
 counts reaches the LMS from `/submit`.
 

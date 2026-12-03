@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import uuid
 from typing import Any
 
@@ -130,6 +131,39 @@ def test_resent_submission_gets_the_first_answer(service, fake):
     assert (status, data["code"]) == (409, "idempotency_conflict")
 
 
+def test_resend_after_relaunch_gets_the_first_answer(service, fake):
+    # The JS SDK resends an unanswered draft at the next launch, with the same submission_id.
+    token = launch(service)["session_token"]
+    body = submit_body()
+    first = call(service, "POST", "/submit", body, token)
+    assert first[0] == 200
+    fake.context = context_dict(launch_session_id=str(uuid.uuid4()))
+    token = launch(service)["session_token"]
+    assert call(service, "POST", "/submit", body, token) == first
+    assert len(fake.calls("activity_score")) == 1
+    assert len(fake.calls("activity_progress")) == 1
+
+
+def test_another_learner_may_use_the_same_submission_id(service, fake):
+    # Not complete, so no score: the fake LMS keys scores by submission_id alone.
+    body = submit_body(seen=4, right=2)
+    assert call(service, "POST", "/submit", body, launch(service)["session_token"])[0] == 200
+    fake.context = context_dict(
+        launch_session_id=str(uuid.uuid4()),
+        learner={"id": str(uuid.uuid4()), "display_name": "Trần Thị B"},
+    )
+    assert call(service, "POST", "/submit", body, launch(service)["session_token"])[0] == 200
+    assert len(fake.calls("activity_progress")) == 2
+
+
+def test_answers_expire_with_the_session_ttl(service, fake, clock):
+    body = submit_body(seen=4, right=2)
+    assert call(service, "POST", "/submit", body, launch(service)["session_token"])[0] == 200
+    clock.now += 61
+    assert call(service, "POST", "/submit", body, launch(service)["session_token"])[0] == 200
+    assert len(fake.calls("activity_progress")) == 2
+
+
 def test_score_above_max_answers_the_contract_code(service, fake):
     token = launch(service)["session_token"]
     status, data, _ = call(service, "POST", "/submit", submit_body(seen=10, right=11), token)
@@ -210,7 +244,6 @@ def test_nothing_secret_reaches_the_log(service, fake, caplog):
 
 
 def test_http_server_answers_over_the_wire(service):
-    import threading
     import urllib.request
 
     server = make_server(service, "127.0.0.1", 0)
@@ -220,6 +253,28 @@ def test_http_server_answers_over_the_wire(service):
         with urllib.request.urlopen(f"{url}/healthz", timeout=5) as response:
             assert json.loads(response.read()) == {"status": "ok", "type_key": "flashcard", "version": "1.2.0"}
             assert response.headers["Cache-Control"] == "no-store"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("length", ["-1", "abc", "1e3"])
+def test_bad_content_length_answers_400_at_once(service, length):
+    import socket
+
+    server = make_server(service, "127.0.0.1", 0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with socket.create_connection(server.server_address[:2], timeout=5) as sock:
+            sock.sendall(
+                f"POST /launch HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n".encode()
+            )
+            chunks = []
+            while chunk := sock.recv(4096):
+                chunks.append(chunk)
+            reply = b"".join(chunks).decode()
+        assert reply.startswith("HTTP/1.0 400") or reply.startswith("HTTP/1.1 400"), reply
+        assert '"code": "invalid_request"' in reply
     finally:
         server.shutdown()
         server.server_close()

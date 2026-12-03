@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SESSION_TTL_SECONDS = 4 * 3600
 MAX_BODY_BYTES = 1024 * 1024
+# Seconds a connection may stay silent before the server drops it.
+REQUEST_TIMEOUT_SECONDS = 30
+# Submissions of different keys run in parallel; the same key waits on one of these.
+SUBMIT_LOCK_STRIPES = 64
 SESSION_TOKEN_BYTES = 32
 
 # LMS answers that mean the package turned read only: the session stops writing.
@@ -58,9 +62,19 @@ class _Session:
     read_only: bool
     state: dict[str, Any]
     progress: int
-    # submission_id -> (request body, answer): a resent submission gets the first answer.
-    submissions: dict[str, tuple[dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+@dataclass
+class _Answered:
+    # The body the bundle sent and the answer it got, kept for a resend.
+    body: dict[str, Any]
+    answer: dict[str, Any]
+    expires_at: float
+
+
+# (activity_id, learner_id, submission_id): the same learner may resend from a new launch.
+_SubmissionKey = tuple[str, str, str]
 
 
 class _Refusal(Exception):
@@ -97,6 +111,8 @@ class ActivityService:
         self.session_ttl = session_ttl
         self._clock = clock
         self._sessions: dict[str, _Session] = {}
+        self._answered: dict[_SubmissionKey, _Answered] = {}
+        self._submit_locks = tuple(threading.Lock() for _ in range(SUBMIT_LOCK_STRIPES))
         self._lock = threading.Lock()
 
     # --- Entry point --------------------------------------------------------------------------
@@ -199,17 +215,22 @@ class ActivityService:
                 submitted_at=data.get("submitted_at"),
             )
         )
-        key = str(submission.submission_id)
         context = session.context
-        # One submission at a time per session, so a resend waits for the first answer.
-        with session.lock:
-            seen = session.submissions.get(key)
+        key = (str(context.activity.id), str(context.learner.id), str(submission.submission_id))
+        # The JS SDK resends a draft with the same submission_id, also from the next launch
+        # (js/PROTOCOL.md): one submission of a key at a time, and a resend gets the first answer.
+        with self._submit_locks[hash(key) % SUBMIT_LOCK_STRIPES], session.lock:
+            with self._lock:
+                seen = self._answered.get(key)
+                if seen is not None and seen.expires_at <= self._clock():
+                    del self._answered[key]
+                    seen = None
             if seen is not None:
-                if seen[0] != data:
+                if seen.body != data:
                     raise _Refusal(
                         "idempotency_conflict", "submission_id was already used with another body"
                     )
-                return seen[1]
+                return seen.answer
             _writable(session)
             outcome = self._hook(lambda: self.activity.submit(submission, context))
             result = outcome.result
@@ -242,7 +263,8 @@ class ActivityService:
             session.progress = result.progress
             if result.state:
                 session.state = dict(result.state)
-            session.submissions[key] = (data, answer)
+            with self._lock:
+                self._answered[key] = _Answered(data, answer, self._clock() + self.session_ttl)
             return answer
 
     # --- Helpers ------------------------------------------------------------------------------
@@ -265,6 +287,8 @@ class ActivityService:
         now = self._clock()
         for key in [k for k, s in self._sessions.items() if s.expires_at <= now]:
             del self._sessions[key]
+        for answered in [k for k, a in self._answered.items() if a.expires_at <= now]:
+            del self._answered[answered]
 
     def _hook(self, call: Callable[[], Any]) -> Any:
         """Run activity code; a broken contract rule answers its own code."""
@@ -342,17 +366,32 @@ def _error(status: int, code: str, detail: str, headers: dict[str, str]) -> Answ
     return status, {"code": code, "detail": detail, "errors": None}, headers
 
 
+def _content_length(value: str | None) -> int | None:
+    """The body length, 0 when absent, None when the header is not a non-negative integer."""
+    if value is None or value.strip() == "":
+        return 0
+    value = value.strip()
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
 def make_server(service: ActivityService, host: str, port: int) -> ThreadingHTTPServer:
     """An ``http.server`` that answers with ``service``; call ``serve_forever`` on it."""
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "evo-activity"
         sys_version = ""
+        # A client that stops sending does not hold a thread for ever.
+        timeout = REQUEST_TIMEOUT_SECONDS
 
         def _any(self) -> None:
             started = time.monotonic()
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY_BYTES:
+            length = _content_length(self.headers.get("Content-Length"))
+            if length is None:
+                status, payload, extra = _error(
+                    400, "invalid_request", "Content-Length must be an integer >= 0", {}
+                )
+                self.close_connection = True
+            elif length > MAX_BODY_BYTES:
                 status, payload, extra = _error(413, "invalid_request", "the body is too large", {})
                 self.close_connection = True
             else:
