@@ -4,8 +4,8 @@
   "owner": "evo-lms-django",
   "consumers": ["evo-lms-activity-sdk", "evo-lms-angular", "evobright-system-management", "evo-lms-flutter"],
   "schema_module": "common/activity_sdk_contract.py",
-  "runtime_status": "not_live",
-  "runtime_note": "Chưa có route nào của contract này. Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Router đi vào common/activity_sdk_api.py ở bước 14, launch session ở bước 15. Bên gọi phải fail closed cho tới khi runtime_status là live.",
+  "runtime_status": "partial",
+  "runtime_note": "Đã chạy: POST /token, JWKS và /me (bước 13); launch_session_issue, launch_session_status và launch_session_verify (bước 15). Chưa có: activity_context, activity_progress, activity_score (bước 14) và webhook (bước 16). Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Bên gọi phải fail closed với mọi endpoint chưa chạy.",
   "api_prefix": "/api/activity-sdk/v1",
   "conventions": {
     "ids": "Mọi id là UUID dạng chuỗi chuẩn. learner.id / learner_id là UUID ẩn danh, ổn định theo cặp gói và học viên, không phải id người dùng LMS.",
@@ -27,6 +27,7 @@
     "activity_not_in_tenant": 404,
     "learner_not_in_session": 404,
     "package_version_revoked": 409,
+    "activity_locked": 403,
     "type_not_scored": 422,
     "score_out_of_range": 422,
     "idempotency_conflict": 409,
@@ -69,7 +70,7 @@
       "max_score": "Số dương, tối đa 7 chữ số, 2 chữ số thập phân.",
       "service_base_url": "HTTPS đầy đủ, không có user:password@ (mọi trường URL của manifest cùng luật này). Phân giải được (kiểm lúc lưu).",
       "webhook_url": "HTTPS đầy đủ nếu có; vắng thì LMS không gửi webhook.",
-      "frontend_entry": "Đường dẫn POSIX tương đối tới tệp vào trong bundle, mặc định index.html, tối đa 255 ký tự: không có scheme (không chứa :), không bắt đầu bằng /, không chứa \\, không có đoạn .. hay đoạn rỗng.",
+      "frontend_entry": "Đường dẫn POSIX tương đối tới tệp vào trong bundle, mặc định index.html, tối đa 255 ký tự: không có scheme (không chứa :), không bắt đầu bằng /, không chứa \\, %, ? hay #, không có đoạn .. hay đoạn rỗng. Không nhận mã hoá phần trăm (%2e%2e): CDN giải mã sau bước kiểm nên đường dẫn phải đúng nguyên văn.",
       "frontend_remote_url": "HTTPS đầy đủ khi trường tự host bundle thay vì tải lên.",
       "extra_fields": "extra=forbid: trường lạ, kể cả credential hay tenant, làm manifest bị từ chối."
     },
@@ -77,7 +78,21 @@
   },
   "launch_token": {
     "ttl_seconds": 600,
+    "ttl_note": "ttl_seconds là trần; triển khai được cấu hình ngắn hơn bằng ACTIVITY_LAUNCH_TOKEN_TTL_SECONDS (1 tới 600).",
     "single_use": true,
+    "format": "elt1.<base64url(JSON claims)>.<base64url(32 byte ngẫu nhiên)>. Cả chuỗi là vé; LMS chỉ lưu SHA-256 của nó nên đổi một claim là vé thành launch_token_not_found.",
+    "claims": {
+      "v": "1",
+      "sid": "launch_session_id",
+      "act": "activity_id",
+      "lrn": "learner_id ẩn danh, ổn định theo cặp gói và học viên",
+      "role": "learner hoặc instructor",
+      "ro": "cờ chỉ đọc: giảng viên, học viên đang bảo lưu, phiên bản gói Thu hồi",
+      "nonce": "128 bit ngẫu nhiên, hex",
+      "iat": "thời điểm cấp, giây unix",
+      "exp": "hạn dùng, giây unix"
+    },
+    "claims_note": "Claim để gói đọc mà không phải gọi ai, chúng không chứng minh gì; chỉ verify ở LMS xác nhận vé. Vé vào iframe bằng tham số của evo:init, không qua URL hay cookie; frontend_url không mang credential nào của EVO.",
     "storage": "LMS chỉ lưu băm của vé; vé gốc trả về trình duyệt đúng một lần.",
     "transport": "Trang lớp học gửi vé vào iframe qua postMessage evo:init với targetOrigin ghim cứng; gói chuyển vé cho service của trường; service đổi vé bằng verify.",
     "statuses": ["issued", "consumed", "expired"],
@@ -91,14 +106,20 @@
       "caller": "evo-lms-angular, evo-lms-flutter (người học đã đăng nhập)",
       "method": "POST",
       "path": "/api/activities/{activity_id}/launch-sessions",
-      "auth": "Phiên đăng nhập LMS của học viên. Kiểm học viên ghi danh lớp của hoạt động và cùng tenant với gói.",
+      "auth": "Phiên đăng nhập LMS của học viên hoặc giảng viên lớp. Kiểm hoạt động là hoạt động mở rộng của một lớp cùng tenant và người gọi ghi danh hoặc dạy lớp đó, rồi luật mở hoạt động như SCORM (thời gian truy cập, tuần tự, tư cách tham gia; vi phạm -> activity_locked). Giảng viên, học viên bảo lưu và phiên bản Thu hồi còn bundle nhận read_only = true.",
       "request": { "required": [], "optional": [], "forbidden": [] },
       "response": {
         "schema": "LaunchSessionIssueOut",
         "status": "201",
         "fields": ["launch_session_id", "activity_id", "launch_token", "expires_at", "frontend_url", "read_only"]
       },
-      "error_codes": ["activity_not_in_tenant", "package_version_revoked", "upstream_unavailable", "internal_error"],
+      "error_codes": [
+        "activity_not_in_tenant",
+        "activity_locked",
+        "package_version_revoked",
+        "upstream_unavailable",
+        "internal_error"
+      ],
       "runtime_step": 15
     },
     {
@@ -135,7 +156,7 @@
         "status": "200",
         "fields": ["launch_session_id", "read_only", "activity", "learner", "course_class", "attempt"]
       },
-      "semantics": "Lần đầu: đặt consumed_at, gửi webhook attempt.started, trả ngữ cảnh. Lần sau: launch_token_consumed. Quá hạn: launch_token_expired.",
+      "semantics": "Lần đầu: đặt consumed_at, gửi webhook attempt.started (từ bước 16), trả ngữ cảnh. Lần sau: launch_token_consumed. Quá hạn: launch_token_expired.",
       "error_codes": [
         "invalid_request",
         "invalid_credential",
