@@ -277,15 +277,16 @@ each item says which.
 service credentials** (`/activity-services`): button **Cấp credential**, then *Tên dịch vụ* and
 the *Scope* (`context:read`, `progress:write`, `score:write`). The secret is shown once; the
 school copies it into its secret store. The same page rotates (**Xoay secret**) and revokes
-(**Thu hồi**) it and shows the last call. *Not available yet:* the page exists, but the LMS
-endpoints behind it come with plan step 41, so it answers "LMS chưa cung cấp endpoint quản trị
-credential" for now (plan step 35 waits on step 41). Until then a credential is issued by EVO's
-engineers on request.
+(**Thu hồi**) it and shows the last call. *Not available yet:* the page and the LMS endpoints behind it (plan
+step 41) are built, but connecting them is plan step 35, still in progress; where the LMS does
+not answer, the page shows "LMS chưa cung cấp endpoint quản trị credential". Until step 35 is
+done, a credential is issued by EVO's engineers on request.
 
 **Upload the package.** The school's LMS administrator uploads the bundle (the zip of step 7) and
 its manifest on the LMS administration screen. The LMS checks the manifest with the same rules as
 `evo-activity check`, plus a unique `type_key` and a higher `version`. *Not available yet:* that
-screen is plan step 32, which waits on step 41.
+screen is plan step 32, and the LMS endpoint to upload a version and send it for review is not
+built either.
 
 **Review.** An EVO administrator reviews the version in the EVO Console, page **Extension
 activity packages** (`/activity-packages`, title "Gói hoạt động mở rộng"): the package list per
@@ -293,9 +294,9 @@ school, then the package with its manifest and the result of the manifest checks
 approves, **Trả lại** returns it to the school with a reason (*Lý do trả lại*), and
 **Bật cho trường** / **Tạm tắt gói** turns the type on or off for the school. A version moves
 *Nháp*, *Chờ duyệt*, *Đã duyệt*, *Đang dùng*. A revoked version (*Thu hồi*) makes every running
-launch read only (`package_version_revoked`). *Not available yet:* the page exists (plan step 34),
-but it reads the packages from LMS endpoints that come with plan step 41, so it lists nothing for
-now; the page shows the *Thu hồi* status but has no action to revoke a version.
+launch read only (`package_version_revoked`). The page (plan step 34) reads the packages from LMS endpoints of plan step 41. *Not available
+yet:* with no upload (plan step 32) there is no version to review, and the page shows the
+*Thu hồi* status but has no action to revoke a version.
 
 ## 9. Add the activity to a class
 
@@ -303,8 +304,8 @@ Once the type is on for the school, an instructor adds an activity of the new ty
 fills in its configuration form, which the LMS draws from `config_schema`; the learner then opens
 it from the class like any activity, in the sandboxed frame of the LMS (built in plan step 31).
 *Not available yet:* the instructor's screen to add and configure an activity of a school
-package is not built. Until the package model of plan step 41 lands, the LMS reads the package of
-an activity from a temporary field set by EVO's engineers, so a school cannot do this step by
+package is not built. The LMS has the package model (plan step 41), but with no upload and no such
+screen, an activity of a package is set up by EVO's engineers, so a school cannot do this step by
 itself yet. The first full run on EVO's test environment (credential, upload, review, class,
 learner) is plan step 38.
 
