@@ -1,0 +1,78 @@
+"""{{name}}: a sample activity. The learner answers questions; the service counts them.
+
+The frontend bundle sends ``{"answered": int, "correct": int}`` to ``POST /submit``. Progress is
+the share of questions answered; the score is the share answered right, scaled to max_score.
+Replace the hooks with your activity's own logic.
+"""
+
+from __future__ import annotations
+
+from decimal import ROUND_DOWN, Decimal
+
+from evo_lms_activity_sdk import (
+    AbstractActivity,
+    ActivityContext,
+    ContractError,
+    Grade,
+    JsonSchema,
+    LaunchState,
+    Submission,
+    SubmitResult,
+)
+
+DEFAULT_QUESTIONS = 5
+
+
+class Activity(AbstractActivity):
+    supports_score = True
+
+    def config_schema(self) -> JsonSchema:
+        # Keep manifest.json's config_schema equal to this: `evo-activity config-schema` prints it.
+        return {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": DEFAULT_QUESTIONS,
+                    "title": "Số câu hỏi",
+                }
+            },
+        }
+
+    def on_launch(self, context: ActivityContext) -> LaunchState:
+        return LaunchState(state={"questions": _questions(context), "answered": 0, "correct": 0})
+
+    def on_submit(self, submission: Submission, context: ActivityContext) -> SubmitResult:
+        total = _questions(context)
+        answered, correct = _counts(submission, total)
+        return SubmitResult(
+            progress=answered * 100 // total,
+            completed=answered >= total,
+            state={"questions": total, "answered": answered, "correct": correct},
+        )
+
+    def grade(self, submission: Submission, context: ActivityContext) -> Grade:
+        total = _questions(context)
+        _, correct = _counts(submission, total)
+        max_score = context.activity.max_score or Decimal(10)
+        score = (max_score * correct / total).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        return Grade(score=score, feedback=f"{correct}/{total} câu đúng")
+
+
+def _questions(context: ActivityContext) -> int:
+    value = context.activity.config.get("questions", DEFAULT_QUESTIONS)
+    return value if isinstance(value, int) and value >= 1 else DEFAULT_QUESTIONS
+
+
+def _counts(submission: Submission, total: int) -> tuple[int, int]:
+    answered = submission.payload.get("answered")
+    correct = submission.payload.get("correct")
+    for name, value in (("answered", answered), ("correct", correct)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            # Answered to the bundle as 400 invalid_request.
+            raise ContractError("invalid_request", f"payload.{name} must be an integer >= 0")
+    answered = min(answered, total)
+    return answered, min(correct, answered)

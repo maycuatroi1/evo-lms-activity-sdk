@@ -3,7 +3,7 @@
 Backend base for a learning activity service: subclass `AbstractActivity`, override its hooks,
 and the lifecycle methods check every result against contract v1
 (`contracts/activity-sdk.contract.json`) before anything reaches the LMS. `LmsClient` calls the
-LMS. The `evo-activity` command lands in a later release.
+LMS. The `evo-activity` command scaffolds a service project and serves it over HTTP.
 
 Types are standard-library frozen dataclasses with full type hints, checked when built. The
 package has no runtime dependency, so your service keeps its own web framework and pydantic
@@ -115,6 +115,59 @@ if outcome.grade is not None:
         if exc.code != "package_version_revoked":
             raise
 ```
+
+## The `evo-activity` command
+
+```sh
+evo-activity init demo   # sample project: activity.py, manifest.json, Dockerfile, .env.example
+cd demo
+export EVO_LMS_BASE_URL=https://lms.example.com EVO_LMS_CLIENT_ID=... EVO_LMS_CLIENT_SECRET=...
+evo-activity serve       # http://127.0.0.1:8000
+```
+
+| Command | What it does |
+|---|---|
+| `init NAME [--type-key KEY]` | Writes a sample project in the new directory `NAME`; `type_key` comes from the name. |
+| `check` | Loads the activity class and checks `manifest.json` against contract v1 and against the class. |
+| `config-schema` | Prints the `config_schema` the class returns, to paste into the manifest. |
+| `serve [--host] [--port] [--cors-origin]` | Runs `check`, then serves the routes below. |
+
+The activity class is `--app MODULE[:CLASS]` (env `EVO_ACTIVITY_APP`), by default the one
+`AbstractActivity` subclass of `activity.py` in the current directory.
+
+`serve` stops with exit status 2 and lists every broken rule when the manifest is wrong: a
+missing, unknown or forbidden field (`client_secret`, `university_id`, ...), a bad `type_key`,
+`version`, label, schema, `max_score` or URL, or a manifest that disagrees with the class
+(`supports_score`, `config_schema`). It also stops when an `EVO_LMS_*` variable is missing. Then it
+serves the routes of [`js/PROTOCOL.md`](../js/PROTOCOL.md):
+
+| Route | Request | Answer 200 |
+|---|---|---|
+| `POST /launch` | `{launch_token}` | `{session_token, context, state, progress}`: verifies the ticket at the LMS once, runs `on_launch` |
+| `PUT /state` | `{state, progress?}`, `Authorization: Bearer <session_token>` | `{saved: true, progress}` |
+| `POST /submit` | `{submission_id, payload, submitted_at?}`, bearer | `{progress, completed, state, score?, feedback?}`: runs `submit`, writes progress and score to the LMS |
+| `GET /healthz` | | `{status: "ok", type_key, version}` |
+
+Errors answer `{code, detail, errors}` with a contract code: the LMS's own code is passed on
+(`launch_token_consumed`, `package_version_revoked`, ...), an unknown or expired session answers
+`invalid_credential`, a resent `submission_id` of the same learner and activity gets its first
+answer, also from a later launch, for as long as a session lasts, and a different body under the
+same id answers `idempotency_conflict`. A bad `Content-Length` answers 400, and a connection
+silent for 30 seconds is dropped. After `package_version_revoked` or `service_suspended`
+the session accepts no more writes. `PUT /state` keeps the state in the service; progress that
+counts reaches the LMS from `/submit`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `EVO_ACTIVITY_HOST`, `EVO_ACTIVITY_PORT` | `127.0.0.1`, `8000` | where to listen |
+| `EVO_ACTIVITY_CORS_ORIGINS` | none | origin(s) of the frontend bundle, space or comma separated, `*` for any |
+| `EVO_ACTIVITY_SESSION_TTL_SECONDS` | `14400` | lifetime of a launch session |
+
+Sessions live in the memory of one process: run one process per activity, or route a learner to
+the same one. The launch ticket, the session token and the LMS credential never reach a log line.
+`ActivityService.handle(method, path, headers, body)` holds the logic without `http.server`, to
+mount in another web framework. The project's `Dockerfile` runs `evo-activity serve` as a non-root
+user on port 8000 with a health check on `/healthz`.
 
 ## Test
 
