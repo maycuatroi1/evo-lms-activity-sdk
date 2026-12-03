@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import uuid
 from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from fake_lms import FakeLms, serve
@@ -290,6 +292,37 @@ def test_unreachable_lms_is_retried_then_upstream_unavailable(sleeps):
     assert caught.value.code == "upstream_unavailable"
     assert caught.value.status is None
     assert len(sleeps) == client.max_retries
+
+
+@pytest.mark.parametrize("endpoint", ["token", "activity_context"])
+def test_redirect_is_not_followed_and_credentials_stay_home(fake, client, endpoint):
+    seen: list[dict[str, str]] = []
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            seen.append({k.lower(): v for k, v in self.headers.items()})
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_POST = do_GET
+
+        def log_message(self, format, *args):  # noqa: A002
+            pass
+
+    other = HTTPServer(("127.0.0.1", 0), Elsewhere)
+    threading.Thread(target=other.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    try:
+        location = f"http://127.0.0.1:{other.server_address[1]}/steal"
+        fake.fail_next(endpoint, status=302, raw=b"", headers={"Location": location})
+        with pytest.raises(LmsApiError) as caught:
+            client.get_context(ACTIVITY_ID, SESSION_ID)
+        assert (caught.value.code, caught.value.status) == ("internal_error", 302)
+        assert seen == []
+    finally:
+        other.shutdown()
+        other.server_close()
 
 
 # --- Configuration and secrets --------------------------------------------------------------------

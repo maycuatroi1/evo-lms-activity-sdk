@@ -79,7 +79,8 @@ It trades the client credentials for an access token on `POST /token`, keeps the
 new one 30 seconds before it expires, and fetches one again once when the LMS answers
 `invalid_credential`. Connection errors and the answers 429, 502, 503 and 504 are retried with
 exponential backoff (`Retry-After` wins when present); `verify_launch` is not retried, because a
-launch ticket is single use. Any other failure raises `LmsApiError`, whose `code` is the stable
+launch ticket is single use. Redirects are not followed, so the secret and the token never go to
+another host. Any other failure raises `LmsApiError`, whose `code` is the stable
 error code of the contract (`launch_token_consumed`, `score_out_of_range`, ...): branch on it.
 
 Configuration comes from the environment:

@@ -12,7 +12,8 @@ It wraps the SDK surface under ``/api/activity-sdk/v1``:
 
 A failed call raises ``LmsApiError`` carrying the contract's stable ``code``. Connection errors and
 the answers 429, 502, 503 and 504 are retried with exponential backoff; ``verify_launch`` is not
-retried once the request may have reached the LMS, since a ticket is single use.
+retried once the request may have reached the LMS, since a ticket is single use. Redirects are
+not followed, so the credentials never go to another host; a 3xx raises ``internal_error``.
 
 Standard library only (``urllib``), like the rest of the package. The client secret and the access
 token never reach a log line, an exception message or ``repr``.
@@ -100,12 +101,23 @@ class HttpResponse:
 Transport = Callable[[str, str, Mapping[str, str], bytes | None, float], HttpResponse]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: urllib would carry the Authorization header (client secret or
+    access token) to whatever host the Location names. A 3xx comes back as an answer instead."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
 def urllib_transport(
     method: str, url: str, headers: Mapping[str, str], body: bytes | None, timeout: float
 ) -> HttpResponse:
     request = urllib.request.Request(url, data=body, method=method, headers=dict(headers))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+        with _opener.open(request, timeout=timeout) as response:
             return HttpResponse(response.status, response.read(), dict(response.headers))
     except urllib.error.HTTPError as exc:
         with exc:
