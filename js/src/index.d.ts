@@ -13,7 +13,8 @@ export type ContractErrorCode =
   | "self_approve_forbidden" | "reason_required" | "version_not_submitted" | "credential_not_found"
   | "credential_revoked" | "tenant_not_bound" | "invalid_scope"
   | "permission_denied" | "upload_not_found" | "version_not_draft" | "review_pending"
-  | "version_not_approved" | "no_previous_version";
+  | "version_not_approved" | "no_previous_version"
+  | "invalid_config" | "package_not_available" | "class_ended";
 export type LocalErrorCode = "not_embedded" | "init_timeout" | "read_only" | "destroyed" | "invalid_option";
 
 export declare const ERROR_CODES: Readonly<Record<ContractErrorCode, number>>;

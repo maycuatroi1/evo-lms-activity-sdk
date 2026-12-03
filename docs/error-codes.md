@@ -45,6 +45,9 @@ itself) carry the code. In the browser, `ActivitySdkError.code` does.
 | `review_pending` | 409 | LMS, school package screen: the package already has a version waiting for review. | LMS only. Wait for EVO to approve or return it. |
 | `version_not_approved` | 409 | LMS, school package screen: the version to put in use is not approved (or deprecated). | LMS only. Submit it and wait for approval. |
 | `no_previous_version` | 409 | LMS, school package screen: rollback with no earlier deprecated version. | LMS only. Nothing to go back to. |
+| `invalid_config` | 422 | LMS, class page: an instructor's activity config breaks the package's `config_schema`; `errors` names each field as `config.<path>`. | LMS only. Fix the named fields. |
+| `package_not_available` | 409 | LMS, class page: the package is switched off or has no version in use, or the activity's pinned version is gone. | LMS only. Ask the school's System Admin to put a version in use. |
+| `class_ended` | 409 | LMS, class page: the class has ended (completed, closed or cancelled), its content is frozen. | LMS only. Nothing to change. |
 
 ## Codes of the browser only
 
