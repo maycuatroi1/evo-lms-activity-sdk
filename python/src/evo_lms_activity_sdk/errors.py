@@ -22,6 +22,7 @@ ERROR_CODES: dict[str, int] = {
     "activity_not_in_tenant": 404,
     "learner_not_in_session": 404,
     "package_version_revoked": 409,
+    "activity_locked": 403,
     "type_not_scored": 422,
     "score_out_of_range": 422,
     "idempotency_conflict": 409,
