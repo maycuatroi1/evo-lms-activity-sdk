@@ -5,7 +5,7 @@
   "consumers": ["evo-lms-activity-sdk", "evo-lms-angular", "evobright-system-management", "evo-lms-flutter"],
   "schema_module": "common/activity_sdk_contract.py",
   "runtime_status": "partial",
-  "runtime_note": "Đã chạy: POST /token, JWKS và /me (bước 13); activity_context, activity_progress, activity_score (bước 14); launch_session_issue, launch_session_status và launch_session_verify (bước 15); admin_api cho Company Console (bước 41): credential bị thu hồi trả 401 invalid_credential. Chưa có: webhook (bước 16). Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Bên gọi phải fail closed với mọi endpoint chưa chạy.",
+  "runtime_note": "Đã chạy: POST /token, JWKS và /me (bước 13); activity_context, activity_progress, activity_score (bước 14); launch_session_issue, launch_session_status và launch_session_verify (bước 15); admin_api cho Company Console (bước 41): credential bị thu hồi trả 401 invalid_credential; tenant_admin_api cho quản trị viên trường (bước 42). Chưa có: webhook (bước 16). Module contract chỉ chứa schema, CONTRACT_VERSION và mã lỗi, không khai router. Bên gọi phải fail closed với mọi endpoint chưa chạy.",
   "api_prefix": "/api/activity-sdk/v1",
   "conventions": {
     "ids": "Mọi id là UUID dạng chuỗi chuẩn. learner.id / learner_id là UUID ẩn danh, ổn định theo cặp gói và học viên, không phải id người dùng LMS.",
@@ -39,7 +39,13 @@
     "credential_not_found": 404,
     "credential_revoked": 409,
     "tenant_not_bound": 409,
-    "invalid_scope": 422
+    "invalid_scope": 422,
+    "permission_denied": 403,
+    "upload_not_found": 404,
+    "version_not_draft": 409,
+    "review_pending": 409,
+    "version_not_approved": 409,
+    "no_previous_version": 409
   },
   "scopes": ["context:read", "progress:write", "score:write"],
   "type_key": {
@@ -291,6 +297,22 @@
       { "id": "credential_issue", "method": "POST", "path": "/api/internal/lms/activity-service-credentials", "request": ["university_id", "deployment_id", "tenant_id", "name", "scopes", "actor_email"], "response": "{credential, client_secret}", "status": "201", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "invalid_scope"] },
       { "id": "credential_rotate", "method": "POST", "path": "/api/internal/lms/activity-service-credentials/{credential_id}/rotate", "request": ["university_id", "deployment_id", "tenant_id", "actor_email"], "response": "{credential, client_secret}", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "credential_not_found", "credential_revoked"] },
       { "id": "credential_revoke", "method": "POST", "path": "/api/internal/lms/activity-service-credentials/{credential_id}/revoke", "request": ["university_id", "deployment_id", "tenant_id", "actor_email"], "response": "credential (status revoked)", "semantics": "Lặp lại trên credential đã thu hồi trả lại chính nó. Lời gọi kế tiếp của service bằng credential này hay token đã cấp trả 401 invalid_credential.", "error_codes": ["invalid_request", "invalid_credential", "tenant_not_bound", "credential_not_found"] }
+    ]
+  },
+  "tenant_admin_api": {
+    "caller": "evo-lms-angular, màn hình gói hoạt động của quản trị trường (bước 32)",
+    "auth": "JWT của người dùng LMS đã đăng nhập (JWTAuth). Chỉ System Admin của trường (hoặc superuser thuộc trường đó) gọi được; người khác -> 403 permission_denied.",
+    "scope": "Trường là trường của người dùng, không phải tham số. Gói, phiên bản hay tệp tải lên của trường khác trả 404, không trả 403.",
+    "upload": "Tệp ZIP lên trước qua /api/upload-sessions/ với purpose activity_package (private-source của trường, chỉ .zip, bắt buộc expected_sha256, tối đa ACTIVITY_PACKAGE_MAX_UPLOAD_BYTES); manifest.json nằm ở gốc ZIP. Body của tải lên mang uploaded_file_id của phiên đã complete.",
+    "runtime_step": 42,
+    "endpoints": [
+      { "id": "tenant_package_list", "method": "GET", "path": "/api/activity-packages", "response": "{packages: [summary]}", "error_codes": ["invalid_credential", "permission_denied"] },
+      { "id": "tenant_package_upload", "method": "POST", "path": "/api/activity-packages", "request": ["uploaded_file_id", "name", "owner_contact"], "response": "{package: summary + versions, version}", "status": "201", "semantics": "Tạo gói mới từ manifest (type_key của manifest) và phiên bản Nháp. Kiểm BR002 lúc tải lên; luật nào không đạt -> 422 invalid_manifest, errors liệt kê từng luật {rule, ok, label_key, field, detail}; không lưu gì và tệp bị xoá khỏi storage.", "error_codes": ["invalid_credential", "permission_denied", "invalid_request", "invalid_manifest", "upload_not_found"] },
+      { "id": "tenant_package_detail", "method": "GET", "path": "/api/activity-packages/{package_id}", "response": "summary + versions[] với manifest và machine_checks", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant"] },
+      { "id": "tenant_version_upload", "method": "POST", "path": "/api/activity-packages/{package_id}/versions", "request": ["uploaded_file_id"], "response": "{package, version}", "status": "201", "semantics": "Phiên bản mới ở trạng thái Nháp. Cùng semver với một phiên bản Nháp thì thay phiên bản đó (BR003); semver phải lớn hơn mọi phiên bản trước.", "error_codes": ["invalid_credential", "permission_denied", "invalid_request", "invalid_manifest", "upload_not_found", "activity_not_in_tenant"] },
+      { "id": "tenant_version_submit", "method": "POST", "path": "/api/activity-packages/{package_id}/versions/{version_id}/submit", "response": "version (status submitted)", "semantics": "Nháp -> Chờ duyệt; endpoint approve và return của admin_api nhận phiên bản này. Mỗi gói tối đa một phiên bản Chờ duyệt.", "error_codes": ["invalid_credential", "permission_denied", "invalid_manifest", "activity_not_in_tenant", "version_not_draft", "review_pending"] },
+      { "id": "tenant_version_activate", "method": "POST", "path": "/api/activity-packages/{package_id}/versions/{version_id}/activate", "response": "summary + versions", "semantics": "Phiên bản Đã duyệt hoặc Ngừng cấp mới thành Đang dùng; phiên bản Đang dùng trước đó thành Ngừng cấp mới. Không đổi enabled của gói. Hoạt động đã tạo giữ phiên bản đã ghim.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant", "version_not_approved"] },
+      { "id": "tenant_version_rollback", "method": "POST", "path": "/api/activity-packages/{package_id}/rollback", "response": "summary + versions", "semantics": "Phiên bản Ngừng cấp mới có semver cao nhất dưới phiên bản Đang dùng thành Đang dùng.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant", "no_previous_version"] }
     ]
   },
   "webhook": {

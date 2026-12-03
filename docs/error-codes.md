@@ -39,6 +39,12 @@ itself) carry the code. In the browser, `ActivitySdkError.code` does.
 | `credential_revoked` | 409 | EVO Console: rotate of a revoked service credential. | Console only. Issue a new credential. A service that calls with a revoked credential gets `invalid_credential`. |
 | `tenant_not_bound` | 409 | EVO Console: the school has no LMS tenant bound for service credentials. | Console only. EVO binds the tenant first. |
 | `invalid_scope` | 422 | EVO Console: a credential was asked with a scope outside `context:read`, `progress:write`, `score:write`. | Console only. Pick from those scopes. |
+| `permission_denied` | 403 | LMS, school package screen: the signed-in user is not the school's System Admin. | LMS only. Ask a System Admin of the school. |
+| `upload_not_found` | 404 | LMS, school package screen: `uploaded_file_id` is not a completed `activity_package` upload of the school. | LMS only. Upload the ZIP again through `/api/upload-sessions/`. |
+| `version_not_draft` | 409 | LMS, school package screen: submit of a version that is not *Nháp*. | LMS only. Upload a new version. |
+| `review_pending` | 409 | LMS, school package screen: the package already has a version waiting for review. | LMS only. Wait for EVO to approve or return it. |
+| `version_not_approved` | 409 | LMS, school package screen: the version to put in use is not approved (or deprecated). | LMS only. Submit it and wait for approval. |
+| `no_previous_version` | 409 | LMS, school package screen: rollback with no earlier deprecated version. | LMS only. Nothing to go back to. |
 
 ## Codes of the browser only
 
