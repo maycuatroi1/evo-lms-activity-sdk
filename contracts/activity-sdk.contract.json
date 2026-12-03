@@ -45,7 +45,10 @@
     "version_not_draft": 409,
     "review_pending": 409,
     "version_not_approved": 409,
-    "no_previous_version": 409
+    "no_previous_version": 409,
+    "invalid_config": 422,
+    "package_not_available": 409,
+    "class_ended": 409
   },
   "scopes": ["context:read", "progress:write", "score:write"],
   "type_key": {
@@ -313,6 +316,23 @@
       { "id": "tenant_version_submit", "method": "POST", "path": "/api/activity-packages/{package_id}/versions/{version_id}/submit", "response": "version (status submitted)", "semantics": "Nháp -> Chờ duyệt; endpoint approve và return của admin_api nhận phiên bản này. Mỗi gói tối đa một phiên bản Chờ duyệt.", "error_codes": ["invalid_credential", "permission_denied", "invalid_manifest", "activity_not_in_tenant", "version_not_draft", "review_pending"] },
       { "id": "tenant_version_activate", "method": "POST", "path": "/api/activity-packages/{package_id}/versions/{version_id}/activate", "response": "summary + versions", "semantics": "Phiên bản Đã duyệt hoặc Ngừng cấp mới thành Đang dùng; phiên bản Đang dùng trước đó thành Ngừng cấp mới. Không đổi enabled của gói. Hoạt động đã tạo giữ phiên bản đã ghim.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant", "version_not_approved"] },
       { "id": "tenant_version_rollback", "method": "POST", "path": "/api/activity-packages/{package_id}/rollback", "response": "summary + versions", "semantics": "Phiên bản Ngừng cấp mới có semver cao nhất dưới phiên bản Đang dùng thành Đang dùng.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant", "no_previous_version"] }
+    ]
+  },
+  "instructor_api": {
+    "caller": "evo-lms-angular, trang lớp học của giảng viên (bước 43): thêm, cấu hình và mở hoạt động mở rộng",
+    "auth": "JWT của người dùng LMS đã đăng nhập (JWTAuth). Ghi và danh sách gói: người sửa được nội dung lớp (GV đã xác nhận của lớp, Phòng đào tạo hoặc System Admin cùng trường); người khác cùng trường -> 403 permission_denied. Đọc: người sửa được và thành viên lớp (GV, trợ giảng, học viên đang học); content.config chỉ trả cho người sửa được.",
+    "scope": "Lớp, chủ đề, gói hay hoạt động thiếu hoặc của trường khác trả 404 activity_not_in_tenant, không trả 403. Mọi truy vấn lọc theo trường của lớp.",
+    "activity": "{base: {id, topic, course_class, title, description, activity_type, type_key, item_type: ExtensionActivity, show_description, is_required, is_graded, estimated_duration, order, created_at, updated_at}, content: {package: {id, type_key, name, version, status, provider_name, owner_contact, revoked_at, label_vi, label_en, supports_score, max_score}, config?}}",
+    "package": "{id, type_key, name, label_vi, label_en, owner_contact, provider_name, version, supports_progress, supports_score, max_score, config_schema}",
+    "config_errors": "422 invalid_config, errors [{field, code, message}]: field là đường dẫn chấm bắt đầu bằng config (config.rounds), code là từ khoá JSON Schema không đạt (required, type, minimum...).",
+    "runtime_step": 44,
+    "endpoints": [
+      { "id": "instructor_package_list", "method": "GET", "path": "/api/course-classes/{class_id}/activity-packages", "response": "{packages: [package]}", "semantics": "Gói của trường đang bật và có phiên bản Đang dùng, kèm config_schema của phiên bản đó.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant"] },
+      { "id": "instructor_topic_activities", "method": "GET", "path": "/api/course-classes/{class_id}/topics/{topic_id}/extension-activities", "response": "{activities: [activity]}", "semantics": "Hoạt động mở rộng của chủ đề, theo order. Cây chủ đề GET /api/course-classes/{class_id}/topics/ cũng trả chúng trong child_items với item_type ExtensionActivity.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant"] },
+      { "id": "instructor_activity_create", "method": "POST", "path": "/api/course-classes/{class_id}/topics/{topic_id}/extension-activities", "request": ["package_id", "title", "description", "config", "show_description", "is_required", "is_graded", "estimated_duration", "order"], "response": "activity", "status": "201", "semantics": "Server ghim phiên bản Đang dùng của gói vào payload.package.version và kiểm config theo config_schema của phiên bản đó. is_graded mặc định theo supports_score. Gửi activity.created tới webhook của gói.", "error_codes": ["invalid_credential", "permission_denied", "invalid_request", "activity_not_in_tenant", "package_not_available", "invalid_config", "type_not_scored", "class_ended"] },
+      { "id": "instructor_activity_detail", "method": "GET", "path": "/api/course-classes/{class_id}/extension-activities/{activity_id}", "response": "activity", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant"] },
+      { "id": "instructor_activity_update", "method": "PATCH", "path": "/api/course-classes/{class_id}/extension-activities/{activity_id}", "request": ["title", "description", "config", "show_description", "is_required", "is_graded", "estimated_duration", "order"], "response": "activity", "semantics": "Giữ nguyên phiên bản đã ghim; config (gửi lên hoặc đang lưu) được kiểm lại theo config_schema của phiên bản đã ghim. Gửi activity.updated.", "error_codes": ["invalid_credential", "permission_denied", "invalid_request", "activity_not_in_tenant", "package_not_available", "invalid_config", "type_not_scored", "class_ended"] },
+      { "id": "instructor_activity_delete", "method": "DELETE", "path": "/api/course-classes/{class_id}/extension-activities/{activity_id}", "status": "204", "semantics": "Xoá mềm; gửi activity.deleted của bước 16.", "error_codes": ["invalid_credential", "permission_denied", "activity_not_in_tenant", "class_ended"] }
     ]
   },
   "webhook": {

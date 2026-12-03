@@ -37,6 +37,10 @@ export const ERROR_CODES = Object.freeze({
   review_pending: 409,
   version_not_approved: 409,
   no_previous_version: 409,
+  // Extension activities of a class, created by its instructors from the LMS (step 44).
+  invalid_config: 422,
+  package_not_available: 409,
+  class_ended: 409,
 });
 
 // Codes the SDK raises in the browser without any answer from a server. They never travel in an
