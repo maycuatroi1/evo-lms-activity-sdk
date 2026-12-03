@@ -1,0 +1,3 @@
+# The SDK from its public repository; pin a released tag instead of main for production.
+# Inside a clone of the SDK repo, `pip install -e ../../python` uses the local copy instead.
+evo-lms-activity-sdk @ https://github.com/maycuatroi1/evo-lms-activity-sdk/archive/refs/heads/main.zip#subdirectory=python

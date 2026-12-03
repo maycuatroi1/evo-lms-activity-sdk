@@ -1,0 +1,61 @@
+/* The SDK sets data-evo-theme="light" or "dark" on <html>, following the LMS. No height: 100%
+   on <html>, so the SDK can report the real height of the content to the page. */
+:root {
+  --bg: #ffffff;
+  --ink: #1c2430;
+  --muted: #5b6573;
+  --line: #d8dde4;
+  --brand: #2457d6;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+[data-evo-theme="dark"] {
+  --bg: #141a22;
+  --ink: #e8edf3;
+  --muted: #a3adba;
+  --line: #2c3644;
+  --brand: #7ea2ff;
+}
+
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+fieldset {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+label {
+  display: block;
+  padding: 4px 0;
+}
+
+button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--brand);
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#status {
+  color: var(--muted);
+}
