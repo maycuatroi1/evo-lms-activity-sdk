@@ -233,3 +233,62 @@ test("reportProgress, complete and reportError post display-only messages", asyn
   for (const m of frame.sent) assert.equal(m.data.v, 1);
   session.destroy();
 });
+
+test("reopening with an unsent state hands it to the app instead of on_launch's state", async () => {
+  const storage = memoryStorage();
+  const first = await launch({ storage });
+  first.service.state.down = true;
+  await first.session.saveState({ seen: 7 }, { progress: 70 });
+  first.session.destroy();
+
+  const second = await launch({ storage });
+  assert.equal(second.session.restoredDraft, true);
+  assert.deepEqual(second.session.state, { seen: 7 });
+  assert.equal(second.session.progress, 70);
+  await second.session.flush();
+  assert.deepEqual(second.service.calls.filter((c) => c.path === "/state").at(-1).body, { state: { seen: 7 }, progress: 70 });
+  assert.equal(storage.map.size, 0);
+  second.session.destroy();
+
+  const third = await launch({ storage });
+  assert.equal(third.session.restoredDraft, false);
+  assert.deepEqual(third.session.state, { seen: 0 });
+  third.session.destroy();
+});
+
+test("invalid_credential mid-session keeps the draft, stops sending and tells the page", async () => {
+  const storage = memoryStorage();
+  const first = await launch({
+    storage,
+    routes: { "PUT /state": () => ({ status: 401, body: { code: "invalid_credential", detail: "session expired" } }) },
+  });
+  assert.deepEqual(await first.session.saveState({ seen: 5 }), { status: "pending" });
+  assert.deepEqual(first.frame.of("evo:error").at(-1).data.payload, { code: "invalid_credential" });
+  assert.deepEqual(first.frame.of("evo:draft").at(-1).data.payload, { pending: true });
+  assert.equal(storage.map.size, 1);
+  const calls = first.service.calls.length;
+  assert.equal((await first.session.submit({ seen: 6 })).status, "pending");
+  assert.equal(await first.session.flush(), false);
+  assert.equal(first.service.calls.length, calls);
+  first.session.destroy();
+
+  const second = await launch({ storage });
+  assert.deepEqual(second.session.state, { seen: 5 });
+  await second.session.flush();
+  assert.deepEqual(second.service.calls.slice(-2).map((c) => c.path), ["/state", "/submit"]);
+  assert.equal(storage.map.size, 0);
+  second.session.destroy();
+});
+
+test("evo:read_only from the page stops resending the draft", async () => {
+  const { frame, service, session, storage } = await launch();
+  service.state.down = true;
+  await session.saveState({ seen: 1 });
+  frame.dispatch({ v: 1, type: "evo:read_only", payload: { read_only: true } });
+  service.state.down = false;
+  const calls = service.calls.length;
+  await session.flush();
+  assert.equal(service.calls.length, calls);
+  assert.equal(storage.map.size, 1);
+  session.destroy();
+});

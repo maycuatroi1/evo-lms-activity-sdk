@@ -30,7 +30,7 @@ test("says hello to the allowed parent origin only, never to *", async () => {
 });
 
 test("with ancestorOrigins, hello goes to the matching origin alone", async () => {
-  const other = "https://other.evobright.edu.vn";
+  const other = "https://other.example.edu";
   const frame = makeFrame({ ancestorOrigins: [other] });
   const sdk = createActivitySdk({
     parentOrigins: [PAGE, other],
@@ -194,7 +194,7 @@ test("bad options are refused", () => {
     { parentOrigins: [] },
     { parentOrigins: ["*"] },
     { parentOrigins: [`${PAGE}/class`] },
-    { parentOrigins: ["http://hcmue.evobright.edu.vn"] },
+    { parentOrigins: ["http://lms.example.edu"] },
     { serviceBaseUrl: "http://activity.school.example" },
     { serviceBaseUrl: "https://user:pw@activity.school.example" },
     { serviceBaseUrl: "https://activity.school.example/?a=1" },
@@ -215,4 +215,11 @@ test("destroy removes the listeners and rejects a pending start", async () => {
   sdk.destroy();
   await assert.rejects(started, (e) => e.code === "destroyed");
   assert.equal(frame.listenerCount("message"), 0);
+});
+
+test("an init timeout removes the listeners", async () => {
+  const { frame, sdk } = setup({ options: { initTimeoutMs: 10 } });
+  await assert.rejects(sdk.start(), (e) => e.code === "init_timeout");
+  assert.equal(frame.listenerCount("message"), 0);
+  assert.equal(frame.listenerCount("online"), 0);
 });

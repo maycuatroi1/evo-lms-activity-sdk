@@ -22,7 +22,8 @@ const sdk = createActivitySdk({
 
 const session = await sdk.start();
 // session.context: ActivityContextOut of contract v1 (activity, learner, course_class, attempt)
-// session.state, session.progress: what on_launch returned
+// session.state, session.progress: what on_launch returned, or the draft state an earlier
+//   launch could not send (then session.restoredDraft is true): show this one
 // session.locale, session.theme, session.readOnly
 
 session.on("theme", (theme) => render(theme));
@@ -36,6 +37,11 @@ const { status, result } = await session.submit({ seen: 3, right: 3 });
 the service did not answer: the write is kept in the bundle's own `localStorage` and resent once
 the service is back (`session.flush()` tries now). They reject with an `ActivitySdkError` whose
 `code` is a contract v1 error code (or `read_only` in a read-only launch).
+
+When the service answers `invalid_credential` (it restarted or the session expired), the SDK keeps
+the draft, stops sending and tells the page, which offers to reopen the activity. The next launch
+puts the unsent state back into `session.state` (`session.restoredDraft` is `true`) and resends
+it, so the learner's work is not lost.
 
 | Option | Default | Meaning |
 |---|---|---|

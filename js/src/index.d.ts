@@ -78,6 +78,8 @@ export interface ActivitySession {
   readonly context: ActivityContext;
   readonly state: Record<string, unknown>;
   readonly progress: number;
+  /** true when state and progress come from a draft an earlier launch could not send. */
+  readonly restoredDraft: boolean;
   readonly locale: string;
   readonly theme: Theme;
   readonly readOnly: boolean;

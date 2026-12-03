@@ -113,6 +113,7 @@ export function createActivitySdk(options = {}) {
   function setReadOnly() {
     if (readOnly) return;
     readOnly = true;
+    clearRetry();
     emit("readonly", true);
   }
 
@@ -206,7 +207,7 @@ export function createActivitySdk(options = {}) {
   // the rest for later; any other failure drops the body it concerns and goes on.
   async function doFlush() {
     clearRetry();
-    while (!destroyed && sessionToken && hasPending()) {
+    while (!destroyed && !readOnly && sessionToken && hasPending()) {
       const isState = Boolean(pending.state);
       const body = isState ? pending.state : pending.submissions[0];
       try {
@@ -220,6 +221,15 @@ export function createActivitySdk(options = {}) {
         outage = false;
         if (!isState) reflectSubmitResult(result);
       } catch (error) {
+        if (error.code === "invalid_credential") {
+          // The service no longer knows this session (restarted, token expired): keep the draft,
+          // stop sending, and let the page offer to reopen (UC CCACT-434 A4). The next launch
+          // restores the draft into session.state and resends it.
+          sessionToken = null;
+          clearRetry();
+          post(MESSAGE.ERROR, { code: error.code });
+          break;
+        }
         if (error.retryable) {
           if (!outage) post(MESSAGE.ERROR, { code: "upstream_unavailable" });
           outage = true;
@@ -291,11 +301,14 @@ export function createActivitySdk(options = {}) {
     resize();
   }
 
-  function makeSession(launched) {
+  function makeSession(launched, restored) {
     const session = {
       context: launched.context,
-      state: launched.state ?? {},
-      progress: Number.isInteger(launched.progress) ? launched.progress : 0,
+      state: restored ? restored.state : launched.state ?? {},
+      progress: restored && Number.isInteger(restored.progress)
+        ? restored.progress
+        : Number.isInteger(launched.progress) ? launched.progress : 0,
+      restoredDraft: Boolean(restored),
       locale: init.locale,
       get theme() {
         return theme;
@@ -373,6 +386,8 @@ export function createActivitySdk(options = {}) {
     win.addEventListener("message", onMessage);
     win.addEventListener("online", onOnline);
     const timer = setTimeout(() => {
+      win.removeEventListener("message", onMessage);
+      win.removeEventListener("online", onOnline);
       rejectInit(new ActivitySdkError("init_timeout", "no evo:init from an allowed parent origin"));
     }, initTimeoutMs);
     sayHello();
@@ -398,7 +413,10 @@ export function createActivitySdk(options = {}) {
     if (destroyed) throw destroyedError();
     sessionToken = launched.session_token;
     if (launched.context.read_only === true) readOnly = true;
-    const session = makeSession(launched);
+    // A state saved in an earlier launch that the service never took wins over on_launch's state,
+    // so the app shows it and the next saveState does not overwrite it (BR006).
+    const restored = pending.state && !readOnly ? pending.state : null;
+    const session = makeSession(launched, restored);
     startAutoResize();
     post(MESSAGE.READY, {});
     if (hasPending() && !readOnly) {

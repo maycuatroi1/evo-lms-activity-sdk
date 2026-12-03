@@ -1,6 +1,6 @@
 // Fakes for the tests: a frame window with its parent, a ticket, and the school's service.
 
-export const PAGE = "https://hcmue.evobright.edu.vn";
+export const PAGE = "https://lms.example.edu";
 export const SERVICE = "https://activity.school.example/api";
 
 export function base64url(bytes) {

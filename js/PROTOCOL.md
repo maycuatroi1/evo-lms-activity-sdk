@@ -70,6 +70,7 @@ Progress, completion and score that count go from the service to the LMS. `evo:p
 |---|---|
 | `upstream_unavailable` | Before `evo:ready`: flow A1 (service down, "Retry" by hand). After `evo:ready`: flow A3 banner; the iframe stays. Sent once per outage; `evo:draft {pending: false}` tells it is over. |
 | `launch_token_expired`, `launch_token_consumed`, `launch_token_not_found` | Flow A4: offer to reopen, which gets a new ticket and reloads the iframe. |
+| `invalid_credential` | After `evo:ready`: the service lost the session (restart, expiry). The draft is kept (`evo:draft {pending: true}`); flow A4, reopen. |
 | `service_suspended`, `package_version_revoked` | Flow B3: the package turned itself read only; show the revoked message. |
 | `invalid_request` | The page sent a bad `evo:init`; a bug of the page. |
 | any other code | A generic message that names the school as the operator (BR008). |
@@ -126,6 +127,9 @@ service must give the same result for the same `submission_id`.
   origin, under `evo-activity-sdk:v1:draft:<activity_id>:<learner_id>` (ids read from the ticket's
   claims), and resent after the next successful call, on the browser's `online` event, on a
   backoff timer (2, 4, 8, 16, then every 30 seconds), and at the next launch. The draft holds the
-  bodies only, never the ticket or the session token. A write refused for good is dropped; after
+  bodies only, never the ticket or the session token. At the next launch an unsent state is
+  handed to the app as `session.state` instead of the state `/launch` returned, so the app shows it and does not overwrite it. After
+  `invalid_credential` the draft is kept and nothing is sent until the next launch; while the
+  launch is read only nothing is sent. Any other write refused for good is dropped; after
   `service_suspended` or `package_version_revoked` the whole draft is dropped and the launch turns
   read only.
