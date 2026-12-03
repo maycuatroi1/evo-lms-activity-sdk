@@ -1,9 +1,11 @@
 """EVO LMS Activity SDK, backend side.
 
 Subclass ``AbstractActivity`` and override its hooks; see ``evo_lms_activity_sdk.activity``.
+Call the LMS with ``LmsClient``; see ``evo_lms_activity_sdk.client``.
 """
 
 from .activity import JSON_SCHEMA_DIALECT, AbstractActivity
+from .client import LmsApiError, LmsClient, ProgressRecord, ScoreRecord
 from .errors import (
     ERROR_CODES,
     ActivitySdkError,
@@ -48,8 +50,12 @@ __all__ = [
     "JsonSchema",
     "LaunchState",
     "LearnerInfo",
+    "LmsApiError",
+    "LmsClient",
     "MissingHookError",
+    "ProgressRecord",
     "ReadOnlyLaunchError",
+    "ScoreRecord",
     "Submission",
     "SubmitOutcome",
     "SubmitResult",

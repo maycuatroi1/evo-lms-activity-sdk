@@ -2,8 +2,8 @@
 
 Backend base for a learning activity service: subclass `AbstractActivity`, override its hooks,
 and the lifecycle methods check every result against contract v1
-(`contracts/activity-sdk.contract.json`) before anything reaches the LMS. The LMS client and the
-`evo-activity` command land in later releases.
+(`contracts/activity-sdk.contract.json`) before anything reaches the LMS. `LmsClient` calls the
+LMS. The `evo-activity` command lands in a later release.
 
 Types are standard-library frozen dataclasses with full type hints, checked when built. The
 package has no runtime dependency, so your service keeps its own web framework and pydantic
@@ -62,6 +62,58 @@ class Flashcards(AbstractActivity):
 
     def grade(self, submission: Submission, context: ActivityContext) -> Grade:
         return Grade(score=submission.payload["right"], feedback="Well done")
+```
+
+## LMS client
+
+`LmsClient` wraps the SDK endpoints of the LMS under `/api/activity-sdk/v1`:
+
+| Method | Endpoint | Scope |
+|---|---|---|
+| `verify_launch(launch_token)` | `POST /launch-sessions/verify` | `context:read` |
+| `get_context(activity_id, launch_session_id)` | `GET /activities/{id}/context` | `context:read` |
+| `put_progress(activity_id, launch_session_id=, learner_id=, progress=, completed=)` | `PUT /activities/{id}/progress` | `progress:write` |
+| `put_score(activity_id, grade, launch_session_id=, learner_id=, submission_id=)` | `PUT /activities/{id}/score` | `score:write` |
+
+It trades the client credentials for an access token on `POST /token`, keeps the token, fetches a
+new one 30 seconds before it expires, and fetches one again once when the LMS answers
+`invalid_credential`. Connection errors and the answers 429, 502, 503 and 504 are retried with
+exponential backoff (`Retry-After` wins when present); `verify_launch` is not retried, because a
+launch ticket is single use. Redirects are not followed, so the secret and the token never go to
+another host. Any other failure raises `LmsApiError`, whose `code` is the stable
+error code of the contract (`launch_token_consumed`, `score_out_of_range`, ...): branch on it.
+
+Configuration comes from the environment:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `EVO_LMS_BASE_URL` | yes | LMS origin, such as `https://lms.example.com` |
+| `EVO_LMS_CLIENT_ID` | yes | client id of the service credential |
+| `EVO_LMS_CLIENT_SECRET` | yes | its secret; keep it in your secret store |
+| `EVO_LMS_SCOPE` | no | space-separated scopes to ask for; default all of the credential |
+| `EVO_LMS_TIMEOUT_SECONDS` | no | timeout of one request, default 10 |
+| `EVO_LMS_MAX_RETRIES` | no | retries after the first try, default 3 |
+
+The secret and the access token never reach a log line, an exception message or `repr`.
+
+```python
+from evo_lms_activity_sdk import Grade, LmsApiError, LmsClient, Submission
+
+lms = LmsClient.from_env()
+context = lms.verify_launch(launch_token)  # the ticket the frontend bundle passed on
+activity = Flashcards()
+outcome = activity.submit(Submission(submission_id=submission_id, payload=payload), context)
+ids = {"launch_session_id": context.launch_session_id, "learner_id": context.learner.id}
+lms.put_progress(
+    context.activity.id, **ids,
+    progress=outcome.result.progress, completed=outcome.result.completed,
+)
+if outcome.grade is not None:
+    try:
+        lms.put_score(context.activity.id, outcome.grade, **ids, submission_id=submission_id)
+    except LmsApiError as exc:
+        if exc.code != "package_version_revoked":
+            raise
 ```
 
 ## Test
