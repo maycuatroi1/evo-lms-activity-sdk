@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evo-lms-activity-sdk"
-version = "0.0.0"
-description = "Backend base for EVO LMS learning activity services (skeleton)."
+version = "0.1.0"
+description = "Backend base for EVO LMS learning activity services: the AbstractActivity base class."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
@@ -19,3 +19,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+evo_lms_activity_sdk = ["py.typed"]
