@@ -1,8 +1,6 @@
 name: CI
 
-# Public repo: jobs stay on GitHub-hosted runners. The cluster's self-hosted evo-ci runners have
-# passwordless sudo, so CI_RUNNER must never be set for this repo (evo-lms-harness docs/ci-runners.md).
-# The runs-on expression keeps the cluster's workflow shape all the same.
+# Public repo: GitHub-hosted runners only; never set CI_RUNNER.
 
 on:
   push:
