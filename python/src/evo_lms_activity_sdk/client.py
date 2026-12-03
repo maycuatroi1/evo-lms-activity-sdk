@@ -247,12 +247,18 @@ class LmsClient:
         Not retried after the request may have reached the LMS: a second try would only answer
         ``launch_token_consumed``.
         """
+        return ActivityContext.from_dict(self.verify_launch_data(launch_token))
+
+    def verify_launch_data(self, launch_token: str) -> dict[str, Any]:
+        """``verify_launch`` giving the JSON body as the LMS sent it (``ActivityContextOut``),
+        with the optional fields ``ActivityContext`` leaves out. ``evo-activity serve`` passes
+        it on to the frontend bundle unchanged.
+        """
         if not isinstance(launch_token, str) or not launch_token:
             raise ValueError("launch_token is required")
-        data = self._call(
+        return self._call(
             "POST", "/launch-sessions/verify", body={"launch_token": launch_token}, idempotent=False
         )
-        return ActivityContext.from_dict(data)
 
     def get_context(self, activity_id: UUID | str, launch_session_id: UUID | str) -> ActivityContext:
         """``activity_context``: the context of a launch session already verified."""

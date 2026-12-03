@@ -14,6 +14,9 @@ dependencies = []
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
+[project.scripts]
+evo-activity = "evo_lms_activity_sdk.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -21,4 +24,4 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-evo_lms_activity_sdk = ["py.typed"]
+evo_lms_activity_sdk = ["py.typed", "templates/project/*.tmpl"]

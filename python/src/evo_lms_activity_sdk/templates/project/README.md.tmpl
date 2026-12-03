@@ -1,0 +1,42 @@
+# {{name}}
+
+Activity service built on the EVO LMS Activity SDK (`evo-lms-activity-sdk`).
+
+| File | What it is |
+|---|---|
+| `activity.py` | The `AbstractActivity` subclass: config form, launch, submit, grade. |
+| `manifest.json` | The package manifest (contract v1). `evo-activity check` checks it against the class. |
+| `Dockerfile` | Sample image that runs `evo-activity serve` on port 8000. |
+| `.env.example` | The environment the service reads. |
+
+## Run
+
+```sh
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env    # fill in the credential the school admin issued
+set -a && . ./.env && set +a
+evo-activity serve       # http://127.0.0.1:8000
+```
+
+`evo-activity serve` checks `manifest.json` first and stops with every broken rule listed when it
+is wrong. It serves the routes the frontend bundle calls:
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /launch` | `{"launch_token": "elt1..."}` | `{session_token, context, state, progress}` |
+| `PUT /state` | `{"state": {...}, "progress": 40}` with `Authorization: Bearer <session_token>` | `{saved, progress}` |
+| `POST /submit` | `{"submission_id": "<uuid>", "payload": {"answered": 5, "correct": 4}}` with the bearer | `{progress, completed, state, score, feedback}` |
+| `GET /healthz` | | `{status: "ok"}` |
+
+## Environment
+
+| Variable | Meaning |
+|---|---|
+| `EVO_LMS_BASE_URL` | LMS origin, such as `https://lms.example.com` |
+| `EVO_LMS_CLIENT_ID`, `EVO_LMS_CLIENT_SECRET` | the service credential; keep the secret in your secret store |
+| `EVO_ACTIVITY_CORS_ORIGINS` | origin(s) of the frontend bundle, space separated |
+| `EVO_ACTIVITY_HOST`, `EVO_ACTIVITY_PORT` | where to listen, default `127.0.0.1:8000` |
+| `EVO_ACTIVITY_SESSION_TTL_SECONDS` | how long a launch session lasts, default 14400 |
+
+Sessions live in the process's memory: run one process, or route a learner to the same one.
